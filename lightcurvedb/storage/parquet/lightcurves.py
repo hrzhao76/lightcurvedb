@@ -59,6 +59,7 @@ class PandasLightcurves(ProvidesLightcurves):
         }[binning_strategy]
 
     def _rolling_binned_table(self, subset: pd.DataFrame, freq: str) -> pd.DataFrame:
+        subset = subset[(subset["flags"] & ~subset["flag_overrides"]) == 0]
         if subset.empty:
             return subset
 
@@ -118,6 +119,8 @@ class PandasLightcurves(ProvidesLightcurves):
             flux=filtered.flux,
             flux_err=filtered.flux_err,
             extra=filtered.extra,
+            flags=filtered["flags"].tolist(),
+            flag_overrides=filtered["flag_overrides"].tolist(),
         )
 
     async def get_frequency_lightcurve(
@@ -156,6 +159,8 @@ class PandasLightcurves(ProvidesLightcurves):
             flux=filtered.flux,
             flux_err=filtered.flux_err,
             extra=filtered.extra,
+            flags=filtered["flags"].tolist(),
+            flag_overrides=filtered["flag_overrides"].tolist(),
         )
 
     async def get_binned_instrument_lightcurve(

@@ -7,6 +7,8 @@ from typing import Iterable
 from uuid import UUID
 
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 from asyncer import asyncify
 from typing_extensions import Literal
 from uuid_extensions import uuid7
@@ -33,12 +35,17 @@ class PandasFluxMeasurementStorage(ProvidesFluxMeasurementStorage):
         path = self._source_path(source_id)
         if not path.exists():
             return None
-        table = pd.read_parquet(path)
+        parquet = pq.read_table(path)
+        table = parquet.to_pandas()
+        # Keep nested metadata lists JSON-serializable when pandas uses NumPy arrays.
+        table["extra"] = parquet["extra"].to_pylist()
         return self._normalize_table(table)
 
     def _write_file_sync(self, source_id: UUID, table: pd.DataFrame) -> None:
         self.base_path.mkdir(parents=True, exist_ok=True)
-        table.to_parquet(self._source_path(source_id))
+        table.astype({"flags": "uint32", "flag_overrides": "uint32"}).to_parquet(
+            self._source_path(source_id)
+        )
 
     def _normalize_table(self, table: pd.DataFrame) -> pd.DataFrame:
         if "measurement_id" in table.columns:
@@ -171,7 +178,15 @@ class PandasFluxMeasurementStorage(ProvidesFluxMeasurementStorage):
         """
         Bulk insert from a DataFrame, usually a transferred Parquet file.
         """
-        df = pd.read_parquet(parquet_bytes)
+        table = pq.read_table(parquet_bytes)
+        for name in ("flags", "flag_overrides"):
+            if (
+                name not in table.column_names
+                or table[name].type != pa.uint32()
+                or table[name].null_count
+            ):
+                raise ValueError(f"{name} must be a non-null uint32 Parquet column")
+        df = table.to_pandas()
 
         df["source_id"] = [
             str(self._parse_source_id(source_id))

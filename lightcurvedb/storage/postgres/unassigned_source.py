@@ -266,11 +266,11 @@ class PostgresUnassignedSourceStorage(
         materialize_measurements_query = """
             INSERT INTO flux_measurements (
                 measurement_id, frequency, module, source_id, time, ra, dec,
-                ra_uncertainty, dec_uncertainty, flux, flux_err, extra
+                ra_uncertainty, dec_uncertainty, flux, flux_err, extra, flags, flag_overrides
             )
             SELECT
                 measurement_id, frequency, module, %(canonical_source_id)s,
-                time, ra, dec, ra_uncertainty, dec_uncertainty, flux, flux_err, extra
+                time, ra, dec, ra_uncertainty, dec_uncertainty, flux, flux_err, extra, flags, flag_overrides
             FROM unassigned_flux_measurements
             WHERE source_id = %(source_id)s
         """

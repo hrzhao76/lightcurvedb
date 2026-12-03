@@ -40,6 +40,8 @@ async def test_measurement_add_and_delete(backend: Backend, setup_test_data):
         ra_uncertainty=0.0,
         dec_uncertainty=0.0,
         extra={"bad_measurement": True},
+        flags=0x80000001,
+        flag_overrides=1,
     )
 
     measurement_id = await backend.fluxes.create(measurement=measurement)
@@ -54,6 +56,14 @@ async def test_measurement_add_and_delete(backend: Backend, setup_test_data):
     ][0]
 
     assert len(measurements_read) > 5, "Expected at least one extra in the lightcurve"
+
+    frequency_view = await backend.lightcurves.get_frequency_lightcurve(
+        source_id=source_id, frequency=band[1]
+    )
+    frequency_point = frequency_view[
+        frequency_view.measurement_id.index(measurement_id)
+    ]
+    assert (frequency_point.flags, frequency_point.flag_overrides) == (0x80000001, 1)
 
     for x, y in zip(
         sorted(measurement.model_dump().items()),
@@ -101,6 +111,8 @@ async def test_timescale_measurement_upsert(backend: Backend, setup_test_data):
                 "flux": 6.0,
                 "flux_err": 0.25,
                 "extra": MeasurementMetadata(flags=["reprocessed"]),
+                "flags": 0xFFFFFFFF,
+                "flag_overrides": 0x80000000,
             }
         )
         for candidate in (
@@ -154,6 +166,8 @@ async def test_measurement_multi_add_and_delete(
             ra_uncertainty=0.0,
             dec_uncertainty=0.0,
             extra={"bad_measurement": True},
+            flags=0xFFFFFFFF,
+            flag_overrides=0x80000000,
         )
         for _ in range(5)
     ]

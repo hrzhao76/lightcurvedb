@@ -34,12 +34,12 @@ class PostgresUnassignedFluxMeasurementStorage(
         query = """
             INSERT INTO unassigned_flux_measurements (
                 measurement_id, frequency, module, source_id, time, ra, dec,
-                ra_uncertainty, dec_uncertainty, flux, flux_err, extra
+                ra_uncertainty, dec_uncertainty, flux, flux_err, extra, flags, flag_overrides
             )
             VALUES (
                 %(measurement_id)s, %(frequency)s, %(module)s, %(source_id)s,
                 %(time)s, %(ra)s, %(dec)s, %(ra_uncertainty)s,
-                %(dec_uncertainty)s, %(flux)s, %(flux_err)s, %(extra)s
+                %(dec_uncertainty)s, %(flux)s, %(flux_err)s, %(extra)s, %(flags)s, %(flag_overrides)s
             )
             RETURNING measurement_id
         """
@@ -69,7 +69,7 @@ class PostgresUnassignedFluxMeasurementStorage(
         """
         query = """
             SELECT measurement_id, frequency, module, source_id, time, ra, dec,
-                   ra_uncertainty, dec_uncertainty, flux, flux_err, extra
+                   ra_uncertainty, dec_uncertainty, flux, flux_err, extra, flags, flag_overrides
             FROM unassigned_flux_measurements
             WHERE measurement_id = %(measurement_id)s
         """
@@ -97,7 +97,7 @@ class PostgresUnassignedFluxMeasurementStorage(
         """
         query = """
             SELECT measurement_id, frequency, module, source_id, time, ra, dec,
-                   ra_uncertainty, dec_uncertainty, flux, flux_err, extra
+                   ra_uncertainty, dec_uncertainty, flux, flux_err, extra, flags, flag_overrides
             FROM unassigned_flux_measurements
             WHERE source_id = %(source_id)s
             ORDER BY time, measurement_id

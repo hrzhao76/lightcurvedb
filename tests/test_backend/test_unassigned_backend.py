@@ -49,6 +49,8 @@ async def test_unassigned_source_and_measurements(backend):
         flux=1.5,
         flux_err=0.2,
         extra=UnassignedMeasurementMetadata(flags=["candidate"], map_id="test-map"),
+        flags=0x80000001,
+        flag_overrides=1,
     )
 
     measurement_id = await backend.unassigned_fluxes.create(measurement)

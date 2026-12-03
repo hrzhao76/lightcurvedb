@@ -16,6 +16,16 @@ from lightcurvedb.storage.postgres.pooler import PostgresPoolUser
 from lightcurvedb.storage.postgres.schema import CUTOUT_INDEXES, CUTOUT_SCHEMA
 from lightcurvedb.storage.prototype.cutout import ProvidesCutoutStorage
 
+INSERT_CUTOUT = """
+    INSERT INTO cutouts (
+        measurement_id, source_id, time, units, data, module, frequency,
+        flags, flag_overrides
+    ) VALUES (
+        %(measurement_id)s, %(source_id)s, %(time)s, %(units)s, %(data)s,
+        %(module)s, %(frequency)s, %(flags)s, %(flag_overrides)s
+    )
+"""
+
 
 class PostgresCutoutStorage(ProvidesCutoutStorage, PostgresPoolUser):
     """
@@ -34,33 +44,13 @@ class PostgresCutoutStorage(ProvidesCutoutStorage, PostgresPoolUser):
         """
         Store a cutout for a given source and band.
         """
-        query = """
-            INSERT INTO cutouts (
-                measurement_id,
-                source_id,
-                time,
-                units,
-                data,
-                module,
-                frequency
-            ) VALUES (
-                %(measurement_id)s,
-                %(source_id)s,
-                %(time)s,
-                %(units)s,
-                %(data)s,
-                %(module)s,
-                %(frequency)s
-            )
-        """
-
         with self.tracer.start_as_current_span("create_cutout") as span:
             span.set_attribute("cutout.measurement_id", str(cutout.measurement_id))
 
             params = cutout.model_dump()
 
             async with self.cursor() as cur:
-                await cur.execute(query, params)
+                await cur.execute(INSERT_CUTOUT, params)
 
             if cutout.measurement_id is None:
                 raise ValueError(
@@ -118,18 +108,8 @@ class PostgresCutoutStorage(ProvidesCutoutStorage, PostgresPoolUser):
                 await copy.write(copy_buffer.read())
 
     async def _insert_batch_data_text(self, cutouts: list[Cutout]) -> None:
-        query = """
-            COPY cutouts (
-                measurement_id,
-                data,
-                time,
-                units,
-                frequency,
-                module,
-                source_id
-            )
-            FROM STDIN WITH (FORMAT text)
-        """
+        columns = ", ".join(Cutout.model_fields)
+        query = f"COPY cutouts ({columns}) FROM STDIN WITH (FORMAT text)"
         async with self.cursor() as cur:
             with self.tracer.start_as_current_span("copy_batch_cutouts") as span:
                 span.set_attribute("cutout.num_cutouts", len(cutouts))
@@ -154,7 +134,9 @@ class PostgresCutoutStorage(ProvidesCutoutStorage, PostgresPoolUser):
                 units,
                 frequency,
                 module,
-                source_id
+                source_id,
+                flags,
+                flag_overrides
             )
             SELECT
                 x.measurement_id,
@@ -163,7 +145,9 @@ class PostgresCutoutStorage(ProvidesCutoutStorage, PostgresPoolUser):
                 x.units,
                 x.frequency,
                 x.module,
-                x.source_id
+                x.source_id,
+                x.flags,
+                x.flag_overrides
             FROM jsonb_to_recordset(%(cutouts)s) AS x(
                 measurement_id uuid,
                 data real[][],
@@ -171,7 +155,9 @@ class PostgresCutoutStorage(ProvidesCutoutStorage, PostgresPoolUser):
                 units text,
                 frequency integer,
                 module text,
-                source_id uuid
+                source_id uuid,
+                flags bigint,
+                flag_overrides bigint
             )
         """
 
@@ -197,40 +183,20 @@ class PostgresCutoutStorage(ProvidesCutoutStorage, PostgresPoolUser):
         # because we don't have a unique primary key. It would represent
         # a performance improvement, but we're ok for now.
 
-        query = """
-            INSERT INTO cutouts (
-                measurement_id,
-                source_id,
-                time,
-                units,
-                data,
-                module,
-                frequency
-            ) VALUES (
-                %(measurement_id)s,
-                %(source_id)s,
-                %(time)s,
-                %(units)s,
-                %(data)s,
-                %(module)s,
-                %(frequency)s
-            )
-        """
-
         with self.tracer.start_as_current_span("create_batch_cutouts_rowwise") as span:
             span.set_attribute("cutout.num_cutouts", len(cutouts))
 
             params_list = [c.model_dump() for c in cutouts]
 
             async with self.cursor() as cur:
-                await cur.executemany(query, params_list)
+                await cur.executemany(INSERT_CUTOUT, params_list)
 
     async def retrieve_cutout(self, source_id: UUID, measurement_id: UUID) -> Cutout:
         """
         Retrieve a cutout for a given source and band.
         """
         query = """
-            SELECT source_id, measurement_id, time, units, data, module, frequency
+            SELECT *
             FROM cutouts
             WHERE source_id = %(source_id)s AND measurement_id = %(measurement_id)s
         """
@@ -263,7 +229,7 @@ class PostgresCutoutStorage(ProvidesCutoutStorage, PostgresPoolUser):
         Retrieve cutouts for a given source.
         """
         query = """
-            SELECT source_id, measurement_id, time, units, data, module, frequency
+            SELECT *
             FROM cutouts
             WHERE source_id = %(source_id)s
         """

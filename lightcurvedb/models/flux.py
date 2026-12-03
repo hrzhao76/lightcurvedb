@@ -8,6 +8,8 @@ from uuid import UUID
 from pydantic import BaseModel
 from pydantic import Field as PydanticField
 
+from .flags import MeasurementFlags
+
 
 class MeasurementMetadata(BaseModel):
     """
@@ -18,7 +20,9 @@ class MeasurementMetadata(BaseModel):
     flags: list[str] = PydanticField(default=[])
 
 
-class FluxMeasurement(BaseModel):
+class FluxMeasurementFields(BaseModel):
+    """Measurement columns in their original export order."""
+
     measurement_id: UUID
     frequency: int
     module: str
@@ -32,6 +36,8 @@ class FluxMeasurement(BaseModel):
     flux_err: float
     extra: MeasurementMetadata | None = None
 
+
+class FluxMeasurement(MeasurementFlags, FluxMeasurementFields):
     def model_dump_tuple(self) -> tuple:
         """
         Dump the model as a tuple of values, in the order of the fields.

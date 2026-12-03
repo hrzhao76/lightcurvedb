@@ -6,11 +6,12 @@ from pydantic import BaseModel
 
 from lightcurvedb.models.flux import FluxMeasurement
 
+from .unbinned import UnbinnedMeasurements
 
-class FrequencyLightcurve(BaseModel):
+
+class FrequencyLightcurve(UnbinnedMeasurements):
     frequency: int
     source_id: UUID
-    measurement_id: list[UUID] = []
     time: list[datetime] = []
     module: list[str] = []
     ra: list[float] = []
@@ -34,6 +35,8 @@ class FrequencyLightcurve(BaseModel):
             flux=self.flux[index],
             flux_err=self.flux_err[index],
             extra=self.extra[index],
+            flags=self.flags[index],
+            flag_overrides=self.flag_overrides[index],
             ra_uncertainty=None,
             dec_uncertainty=None,
         )

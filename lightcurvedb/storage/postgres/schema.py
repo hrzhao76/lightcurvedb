@@ -48,6 +48,8 @@ CREATE TABLE IF NOT EXISTS flux_measurements (
     
     flux REAL NOT NULL,
     flux_err REAL,
+    flags BIGINT NOT NULL DEFAULT 0 CHECK (flags BETWEEN 0 AND 4294967295),
+    flag_overrides BIGINT NOT NULL DEFAULT 0 CHECK (flag_overrides BETWEEN 0 AND 4294967295),
     extra JSONB,
 
     FOREIGN KEY (frequency, module) REFERENCES instruments(frequency, module)
@@ -103,6 +105,8 @@ CREATE TABLE IF NOT EXISTS unassigned_flux_measurements (
 
     flux REAL NOT NULL,
     flux_err REAL,
+    flags BIGINT NOT NULL DEFAULT 0 CHECK (flags BETWEEN 0 AND 4294967295),
+    flag_overrides BIGINT NOT NULL DEFAULT 0 CHECK (flag_overrides BETWEEN 0 AND 4294967295),
     extra JSONB,
 
     FOREIGN KEY (frequency, module) REFERENCES instruments(frequency, module)
@@ -127,6 +131,8 @@ CREATE TABLE IF NOT EXISTS cutouts (
     data real[][] NOT NULL,
     time TIMESTAMPTZ NOT NULL,
     units TEXT NOT NULL,
+    flags BIGINT NOT NULL DEFAULT 0 CHECK (flags BETWEEN 0 AND 4294967295),
+    flag_overrides BIGINT NOT NULL DEFAULT 0 CHECK (flag_overrides BETWEEN 0 AND 4294967295),
 
     FOREIGN KEY (frequency, module) REFERENCES instruments(frequency, module)
 )
