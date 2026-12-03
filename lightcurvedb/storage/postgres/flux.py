@@ -9,6 +9,8 @@ from io import BytesIO, StringIO
 from typing import Literal
 from uuid import UUID
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pydantic
 from psycopg.rows import class_row
 from uuid_extensions import uuid7
@@ -42,12 +44,12 @@ class PostgresFluxMeasurementStorage(
             INSERT INTO flux_measurements (
                 measurement_id, frequency, module, source_id, time, ra, dec,
                 ra_uncertainty, dec_uncertainty,
-                flux, flux_err, extra
+                flux, flux_err, extra, flags, flag_overrides
             )
             VALUES (
                 %(measurement_id)s, %(frequency)s, %(module)s, %(source_id)s, %(time)s,
                 %(ra)s, %(dec)s, %(ra_uncertainty)s, %(dec_uncertainty)s,
-                %(flux)s, %(flux_err)s, %(extra)s
+                %(flux)s, %(flux_err)s, %(extra)s, %(flags)s, %(flag_overrides)s
             )
             RETURNING measurement_id 
         """
@@ -113,7 +115,7 @@ class PostgresFluxMeasurementStorage(
         query = """
             INSERT INTO flux_measurements (
                 measurement_id, frequency, module, source_id, time, ra, dec,
-                ra_uncertainty, dec_uncertainty, flux, flux_err, extra
+                ra_uncertainty, dec_uncertainty, flux, flux_err, extra, flags, flag_overrides
             )
             SELECT
                 x.measurement_id,
@@ -127,7 +129,9 @@ class PostgresFluxMeasurementStorage(
                 x.dec_uncertainty,
                 x.flux,
                 x.flux_err,
-                x.extra
+                x.extra,
+                x.flags,
+                x.flag_overrides
             FROM jsonb_to_recordset(%(payload)s::jsonb) AS x(
                 measurement_id uuid,
                 frequency integer,
@@ -140,7 +144,9 @@ class PostgresFluxMeasurementStorage(
                 dec_uncertainty real,
                 flux real,
                 flux_err real,
-                extra jsonb
+                extra jsonb,
+                flags bigint,
+                flag_overrides bigint
             )
         """
 
@@ -184,7 +190,7 @@ class PostgresFluxMeasurementStorage(
         query = """
             INSERT INTO flux_measurements (
                 measurement_id, frequency, module, source_id, time, ra,
-                dec, ra_uncertainty, dec_uncertainty, flux, flux_err, extra
+                dec, ra_uncertainty, dec_uncertainty, flux, flux_err, extra, flags, flag_overrides
             ) SELECT * FROM UNNEST(
                 %(measurement_id)s::uuid[],
                 %(frequency)s::integer[],
@@ -197,7 +203,9 @@ class PostgresFluxMeasurementStorage(
                 %(dec_uncertainty)s::real[],
                 %(flux)s::real[],
                 %(flux_err)s::real[],
-                %(extra)s::jsonb[]
+                %(extra)s::jsonb[],
+                %(flags)s::bigint[],
+                %(flag_overrides)s::bigint[]
             )
         """
 
@@ -219,33 +227,61 @@ class PostgresFluxMeasurementStorage(
             "ingest_flux_measurements_from_dataframe"
         ) as span:
             span.set_attribute("flux.parquet_ingest_mode", parquet_ingest_mode)
+            table = pq.read_table(parquet_bytes)
+            for name in ("flags", "flag_overrides"):
+                if (
+                    name not in table.column_names
+                    or table[name].type != pa.uint32()
+                    or table[name].null_count
+                ):
+                    raise ValueError(f"{name} must be a non-null uint32 Parquet column")
+            unknown = set(table.column_names).difference(FluxMeasurement.model_fields)
+            if unknown:
+                raise ValueError(f"Unknown flux columns: {', '.join(sorted(unknown))}")
+
+            span.set_attribute("flux.num_measurements", len(table))
+            if table.num_rows == 0:
+                return
+
+            if "measurement_id" not in table.column_names:
+                table = table.append_column("measurement_id", pa.nulls(len(table)))
+            for name in ("source_id", "measurement_id"):
+                ids = []
+                for value in table[name].to_pylist():
+                    if value is None and name == "measurement_id":
+                        value = uuid7()
+                    elif isinstance(value, bytes):
+                        value = UUID(bytes=value)
+                    elif not isinstance(value, UUID):
+                        value = UUID(str(value))
+                    ids.append(str(value))
+                table = table.set_column(
+                    table.schema.get_field_index(name), name, pa.array(ids)
+                )
+
+            if "extra" in table.column_names and pa.types.is_struct(
+                table["extra"].type
+            ):
+                metadata = [
+                    json.dumps(value) if value is not None else None
+                    for value in table["extra"].to_pylist()
+                ]
+                table = table.set_column(
+                    table.schema.get_field_index("extra"),
+                    "extra",
+                    pa.array(metadata, type=pa.string()),
+                )
 
             if parquet_ingest_mode == "duckdb":
-                res = await self._ingest_dataframe_duckdb(parquet_bytes=parquet_bytes)
-                span.set_attribute("flux.num_measurements", res)
-                return
+                await self._ingest_dataframe_duckdb(table)
             else:
-                res = await self._ingest_dataframe_csv(parquet_bytes=parquet_bytes)
-                span.set_attribute("flux.num_measurements", res)
-                return
+                await self._ingest_dataframe_csv(table)
 
-    async def _ingest_dataframe_csv(self, parquet_bytes: BytesIO) -> int:
+    async def _ingest_dataframe_csv(self, table: pa.Table) -> None:
         """
-        Bulk insert from a DataFrame, usually a transferred Parquet file.
+        Copy the prepared flux rows into PostgreSQL as CSV.
         """
-        import pyarrow as pa
         import pyarrow.csv as pc
-        import pyarrow.parquet as pq
-
-        table = pq.read_table(parquet_bytes)
-
-        for name in table.schema.names:
-            if name in ("measurement_id", "source_id"):
-                # This is temporary
-                string_list = [str(uuid.as_py()) for uuid in table[name]]
-                table = table.set_column(
-                    table.schema.get_field_index(name), name, pa.array(string_list)
-                )
 
         async with self.cursor() as cur:
             async with cur.copy(f"""
@@ -264,13 +300,8 @@ class PostgresFluxMeasurementStorage(
                     # async write into COPY stream
                     await copy.write(sink.read())
 
-        return len(table)
-
-    async def _ingest_dataframe_duckdb(self, parquet_bytes: BytesIO) -> int:
+    async def _ingest_dataframe_duckdb(self, table: pa.Table) -> None:
         import duckdb
-        import pyarrow.parquet as pq
-
-        table = pq.read_table(parquet_bytes)
 
         con = duckdb.connect()  # ONE connection
 
@@ -293,8 +324,6 @@ class PostgresFluxMeasurementStorage(
             )
             SELECT * FROM temp_flux_measurements_source
         """)
-
-        return len(table)
 
     async def get(self, measurement_id: UUID) -> FluxMeasurement:
         """
@@ -331,7 +360,9 @@ class PostgresFluxMeasurementStorage(
             WHERE source_id = %(source_id)s
         """
 
-        with self.tracer.start_as_current_span("get_all_flux_measurements_for_source") as span:
+        with self.tracer.start_as_current_span(
+            "get_all_flux_measurements_for_source"
+        ) as span:
             span.set_attribute("flux.source_id", str(source_id))
             async with self.cursor(row_factory=class_row(FluxMeasurement)) as cur:
                 await cur.execute(query, {"source_id": source_id})

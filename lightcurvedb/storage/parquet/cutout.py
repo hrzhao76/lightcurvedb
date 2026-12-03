@@ -39,7 +39,9 @@ class PandasCutoutStorage(ProvidesCutoutStorage):
 
     def _write_file_sync(self, source_id: UUID, table: pd.DataFrame) -> None:
         self.base_path.mkdir(parents=True, exist_ok=True)
-        table.to_parquet(self._source_path(source_id))
+        table.astype({"flags": "uint32", "flag_overrides": "uint32"}).to_parquet(
+            self._source_path(source_id)
+        )
 
     def _new_table(self, cutouts: Iterable[Cutout]) -> pd.DataFrame:
         rows = []

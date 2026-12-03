@@ -34,6 +34,8 @@ async def _create_candidate(backend, *, source_id, now, instrument, offset_minut
         dec_uncertainty=0.01,
         flux=1.5,
         flux_err=0.2,
+        flags=0x80000001,
+        flag_overrides=0x80000000,
     )
     await backend.unassigned_fluxes.create(measurement)
     return source, measurement
@@ -134,6 +136,8 @@ async def test_terminal_decisions_materialize_directly_and_retain_metadata(backe
     assert canonical_source.name == "CrossMatcher test source"
     canonical_measurement = await backend.fluxes.get(measurement.measurement_id)
     assert canonical_measurement.source_id == canonical_source.source_id
+    assert canonical_measurement.flags == measurement.flags
+    assert canonical_measurement.flag_overrides == measurement.flag_overrides
 
     await backend.fluxes.delete(measurement_id=canonical_measurement.measurement_id)
     await backend.sources.delete(source_id=canonical_source.source_id)

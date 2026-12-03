@@ -38,6 +38,8 @@ async def test_cutout_write_and_delete(backend: Backend, setup_test_data):
             module=fluxes.module,
             data=[[0.1, 0.2], [0.3, 0.4]],
             units="mJy",
+            flags=0x80000001,
+            flag_overrides=0x80000000,
         )
     )
 
@@ -51,6 +53,10 @@ async def test_cutout_write_and_delete(backend: Backend, setup_test_data):
     )
     assert retrieved_cutout is not None
     assert retrieved_cutout.measurement_id == measurement_id
+    assert (retrieved_cutout.flags, retrieved_cutout.flag_overrides) == (
+        0x80000001,
+        0x80000000,
+    )
 
     # Delete the cutout
     await backend.cutouts.delete(measurement_id)
@@ -65,7 +71,7 @@ async def test_cutout_write_and_delete(backend: Backend, setup_test_data):
     )
 
 
-@pytest.mark.parametrize("bulk_insert_mode", ["text", "json", "csv", None])
+@pytest.mark.parametrize("bulk_insert_mode", ["text", "json", "csv", "rowwise", None])
 @pytest.mark.asyncio(loop_scope="session")
 async def test_cutout_bulk_write_and_delete(
     backend: Backend, setup_test_data, bulk_insert_mode
@@ -89,6 +95,8 @@ async def test_cutout_bulk_write_and_delete(
             module=lightcurve[i].module,
             data=[[0.1, 0.2] * 16, [0.3, 0.4] * 16] * 16,
             units="mJy",
+            flags=1 << i,
+            flag_overrides=0x80000000,
         )
         for i in range(5)
     ]
@@ -102,8 +110,9 @@ async def test_cutout_bulk_write_and_delete(
     retrieved_measurement_ids = set(
         cutout.measurement_id for cutout in retrieved_cutouts
     )
-    for cutout in cutouts:
-        assert cutout.measurement_id in retrieved_measurement_ids
+    assert {
+        c.measurement_id: (c.flags, c.flag_overrides) for c in retrieved_cutouts
+    } == {c.measurement_id: (c.flags, c.flag_overrides) for c in cutouts}
 
     # Delete the cutouts
     for cutout in cutouts:

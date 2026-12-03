@@ -61,7 +61,9 @@ class PostgresLightcurveProvider(ProvidesLightcurves):
                 COALESCE(array_agg(dec), array[]::real[]) AS dec,
                 COALESCE(array_agg(flux), array[]::real[]) AS flux,
                 COALESCE(array_agg(flux_err), array[]::real[]) AS flux_err,
-                COALESCE(array_agg(extra), array[]::jsonb[]) AS extra
+                COALESCE(array_agg(extra), array[]::jsonb[]) AS extra,
+                COALESCE(array_agg(flags), array[]::bigint[]) AS flags,
+                COALESCE(array_agg(flag_overrides), array[]::bigint[]) AS flag_overrides
             FROM (
                 SELECT * FROM flux_measurements
                 WHERE source_id = %(source_id)s
@@ -121,7 +123,9 @@ class PostgresLightcurveProvider(ProvidesLightcurves):
                 COALESCE(array_agg(dec), array[]::real[]) AS dec,
                 COALESCE(array_agg(flux), array[]::real[]) AS flux,
                 COALESCE(array_agg(flux_err), array[]::real[]) AS flux_err,
-                COALESCE(array_agg(extra), array[]::jsonb[]) AS extra
+                COALESCE(array_agg(extra), array[]::jsonb[]) AS extra,
+                COALESCE(array_agg(flags), array[]::bigint[]) AS flags,
+                COALESCE(array_agg(flag_overrides), array[]::bigint[]) AS flag_overrides
             FROM (
                 SELECT * FROM FLUX_MEASUREMENTS
                 WHERE source_id = %(source_id)s
@@ -196,6 +200,7 @@ class PostgresLightcurveProvider(ProvidesLightcurves):
             AND frequency = %(frequency)s
             AND time >= %(start_time)s
             AND time < %(end_time)s
+            AND (flags & ~flag_overrides) = 0
             GROUP BY date_bin(%(binning_strategy)s::interval, time, %(start_time)s)
             ORDER BY bin_time
             LIMIT %(limit)s
@@ -282,6 +287,7 @@ class PostgresLightcurveProvider(ProvidesLightcurves):
             AND frequency = %(frequency)s
             AND time >= %(start_time)s
             AND time < %(end_time)s
+            AND (flags & ~flag_overrides) = 0
             GROUP BY date_bin(%(binning_strategy)s::interval, time, %(start_time)s), module
             ORDER BY bin_time
             LIMIT %(limit)s

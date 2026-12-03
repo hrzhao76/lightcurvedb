@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS flux_measurements (
     
     flux REAL NOT NULL,
     flux_err REAL,
+    flags BIGINT NOT NULL DEFAULT 0 CHECK (flags BETWEEN 0 AND 4294967295),
+    flag_overrides BIGINT NOT NULL DEFAULT 0 CHECK (flag_overrides BETWEEN 0 AND 4294967295),
     extra JSONB,
 
     FOREIGN KEY (frequency, module) REFERENCES instruments(frequency, module),
@@ -53,6 +55,8 @@ CREATE TABLE IF NOT EXISTS unassigned_flux_measurements (
 
     flux REAL NOT NULL,
     flux_err REAL,
+    flags BIGINT NOT NULL DEFAULT 0 CHECK (flags BETWEEN 0 AND 4294967295),
+    flag_overrides BIGINT NOT NULL DEFAULT 0 CHECK (flag_overrides BETWEEN 0 AND 4294967295),
     extra JSONB,
 
     FOREIGN KEY (frequency, module) REFERENCES instruments(frequency, module),
@@ -85,6 +89,8 @@ CREATE TABLE IF NOT EXISTS cutouts (
     data real[][] NOT NULL,
     time TIMESTAMPTZ NOT NULL,
     units TEXT NOT NULL,
+    flags BIGINT NOT NULL DEFAULT 0 CHECK (flags BETWEEN 0 AND 4294967295),
+    flag_overrides BIGINT NOT NULL DEFAULT 0 CHECK (flag_overrides BETWEEN 0 AND 4294967295),
 
     FOREIGN KEY (frequency, module) REFERENCES instruments(frequency, module)
 )
@@ -120,6 +126,7 @@ SELECT
         ELSE NULL
     END AS avg_flux_err
 FROM flux_measurements
+WHERE (flags & ~flag_overrides) = 0
 GROUP BY bucket, source_id, frequency, module
 WITH NO DATA;
 """
@@ -142,6 +149,7 @@ SELECT
         ELSE NULL
     END AS avg_flux_err
 FROM flux_measurements
+WHERE (flags & ~flag_overrides) = 0
 GROUP BY bucket, source_id, frequency, module
 WITH NO DATA;
 """
@@ -165,6 +173,7 @@ SELECT
     END AS avg_flux_err,
     percentile_cont(0.5) WITHIN GROUP (ORDER BY flux) AS median_flux
 FROM flux_measurements
+WHERE (flags & ~flag_overrides) = 0
 GROUP BY bucket, source_id, frequency, module
 WITH NO DATA;
 """

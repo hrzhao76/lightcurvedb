@@ -28,12 +28,12 @@ class TimescaleFluxMeasurementStorage(PostgresFluxMeasurementStorage):
             INSERT INTO flux_measurements (
                 measurement_id, frequency, module, source_id, time, ra, dec,
                 ra_uncertainty, dec_uncertainty,
-                flux, flux_err, extra
+                flux, flux_err, extra, flags, flag_overrides
             )
             VALUES (
                 %(measurement_id)s, %(frequency)s, %(module)s, %(source_id)s, %(time)s,
                 %(ra)s, %(dec)s, %(ra_uncertainty)s, %(dec_uncertainty)s,
-                %(flux)s, %(flux_err)s, %(extra)s
+                %(flux)s, %(flux_err)s, %(extra)s, %(flags)s, %(flag_overrides)s
             )
             ON CONFLICT (time, frequency, module, source_id) DO UPDATE
             SET ra = EXCLUDED.ra,
@@ -42,7 +42,9 @@ class TimescaleFluxMeasurementStorage(PostgresFluxMeasurementStorage):
                 dec_uncertainty = EXCLUDED.dec_uncertainty,
                 flux = EXCLUDED.flux,
                 flux_err = EXCLUDED.flux_err,
-                extra = EXCLUDED.extra
+                extra = EXCLUDED.extra,
+                flags = EXCLUDED.flags,
+                flag_overrides = EXCLUDED.flag_overrides
             RETURNING measurement_id 
         """
 

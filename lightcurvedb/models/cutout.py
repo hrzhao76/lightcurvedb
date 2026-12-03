@@ -4,16 +4,14 @@ Cut-outs around sources.
 
 from datetime import datetime
 from json import dumps as json_dumps
-from typing import TYPE_CHECKING
 from uuid import UUID
 
-from pydantic import BaseModel, field_serializer
+from pydantic import field_serializer
 
-if TYPE_CHECKING:
-    pass
+from .flags import MeasurementFlags
 
 
-class Cutout(BaseModel):
+class Cutout(MeasurementFlags):
     measurement_id: UUID | None = None
 
     data: list[list[float]]

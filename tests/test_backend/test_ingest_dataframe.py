@@ -6,6 +6,8 @@ import datetime
 from io import BytesIO
 
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 from pytest_asyncio import fixture as async_fixture
 from uuid_extensions import uuid7
@@ -37,12 +39,14 @@ async def sample_flux_dataframe(backend: Backend, setup_test_data):
             "dec_uncertainty": 0.02 + (index * 0.001),
             "flux": 100.0 + index,
             "flux_err": 2.5 + index,
+            "flags": 0x80000000 | index,
+            "flag_overrides": 0x80000000,
         }
         for index in range(3)
     ]
 
     file = BytesIO()
-    df = pd.DataFrame(rows)
+    df = pd.DataFrame(rows).astype({"flags": "uint32", "flag_overrides": "uint32"})
     df.to_parquet(file, index=False)
     file.seek(0)
 
@@ -92,6 +96,28 @@ async def test_ingest_dataframe(
         assert measurement.dec == expected["dec"]
         assert measurement.flux == expected["flux"]
         assert measurement.flux_err == expected["flux_err"]
+        assert measurement.flags == expected["flags"]
+        assert measurement.flag_overrides == expected["flag_overrides"]
 
     for measurement in inserted:
         await backend.fluxes.delete(measurement_id=measurement.measurement_id)
+
+
+@pytest.mark.parametrize("name", ["flags", "flag_overrides"])
+@pytest.mark.parametrize(
+    "column",
+    [None, pa.array([1], type=pa.int64()), pa.array([None], type=pa.uint32())],
+    ids=["missing", "signed", "null"],
+)
+@pytest.mark.asyncio(loop_scope="session")
+async def test_parquet_ingest_requires_non_null_uint32_masks(
+    backend: Backend, sample_flux_dataframe, name, column
+):
+    table = pq.read_table(sample_flux_dataframe["file"]).slice(0, 1).drop([name])
+    if column is not None:
+        table = table.append_column(name, column)
+    file = BytesIO()
+    pq.write_table(table, file)
+    file.seek(0)
+    with pytest.raises(ValueError, match=name):
+        await backend.fluxes.ingest_dataframe(file)
