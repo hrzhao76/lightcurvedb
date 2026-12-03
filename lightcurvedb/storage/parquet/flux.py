@@ -35,7 +35,10 @@ class PandasFluxMeasurementStorage(ProvidesFluxMeasurementStorage):
         path = self._source_path(source_id)
         if not path.exists():
             return None
-        table = pd.read_parquet(path)
+        parquet = pq.read_table(path)
+        table = parquet.to_pandas()
+        # Keep nested metadata lists JSON-serializable when pandas uses NumPy arrays.
+        table["extra"] = parquet["extra"].to_pylist()
         return self._normalize_table(table)
 
     def _write_file_sync(self, source_id: UUID, table: pd.DataFrame) -> None:

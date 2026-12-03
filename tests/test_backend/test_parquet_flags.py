@@ -16,7 +16,7 @@ def setup_test_data():
 
 
 @pytest.mark.asyncio
-async def test_stored_flux_and_cutout_have_uint32_masks(tmp_path):
+async def test_parquet_round_trip_preserves_masks_and_metadata(tmp_path):
     backend = await generate_pandas_backend(tmp_path)
     measurement = FluxMeasurement(
         source_id=uuid4(),
@@ -30,6 +30,7 @@ async def test_stored_flux_and_cutout_have_uint32_masks(tmp_path):
         dec_uncertainty=None,
         flux=1,
         flux_err=0.1,
+        extra={"flags": ["wide_fit"]},
         flags=0xFFFFFFFF,
         flag_overrides=0x80000000,
     )
@@ -43,3 +44,10 @@ async def test_stored_flux_and_cutout_have_uint32_masks(tmp_path):
         for name in ("flags", "flag_overrides"):
             assert table[name].type == pa.uint32()
             assert table[name].to_pylist() == [getattr(record, name)]
+
+    for strategy in ("frequency", "instrument"):
+        result = await backend.lightcurves.get_source_lightcurve(
+            measurement.source_id, strategy
+        )
+        (curve,) = result.lightcurves.values()
+        assert curve.model_dump(mode="json")["extra"] == [{"flags": ["wide_fit"]}]
