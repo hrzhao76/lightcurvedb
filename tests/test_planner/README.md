@@ -424,3 +424,63 @@ get_frequency_lightcurve
     Planning Time: 0.051 ms
     Execution Time: 0.858 ms
 ```
+
+
+## bench write
+
+``` text
+
+copying lc_repro_n100 ...
+copying lc_repro_n100_indexed ...
+2,600 rows per day, mode=json
+ day   current index    + new index
+   1           62 ms          57 ms
+   2           52 ms          56 ms
+   3           53 ms          60 ms
+   4           49 ms          56 ms
+   5           53 ms          54 ms
+   6           52 ms          64 ms
+   7           51 ms          62 ms
+   8           47 ms          56 ms
+   9           49 ms          55 ms
+  10           64 ms          60 ms
+  11           50 ms          56 ms
+  12           47 ms          52 ms
+  13           50 ms          51 ms
+  14           49 ms          51 ms
+  15           51 ms          50 ms
+  16           46 ms          53 ms
+  17           50 ms          51 ms
+  18           46 ms          58 ms
+  19           58 ms          56 ms
+  20           51 ms          57 ms
+
+median         50 ms          56 ms   -> +11%
+
+
+copying lc_repro_n2048 ...
+copying lc_repro_n2048_indexed ...
+53,248 rows per day, mode=json
+ day   current index    + new index
+   1         3289 ms        5641 ms
+   2         2594 ms        3584 ms
+   3         1702 ms        3655 ms
+   4         2582 ms        3516 ms
+   5         1596 ms        3615 ms
+   6         2563 ms        3534 ms
+   7         2192 ms        4256 ms
+   8         2579 ms        3745 ms
+   9         2115 ms        3836 ms
+  10         2611 ms        3180 ms
+  11         1653 ms        3599 ms
+  12         2744 ms        3366 ms
+  13         1633 ms        3803 ms
+  14         2254 ms        3147 ms
+  15         1747 ms        3606 ms
+  16         3074 ms        3282 ms
+  17         1756 ms        3639 ms
+  18         2699 ms        3541 ms
+  19         1621 ms        4039 ms
+  20         3495 ms        2746 ms
+
+```
