@@ -7,6 +7,14 @@ class StorageException(Exception):
     pass
 
 
+class CatalogConflict(ValueError):
+    """A catalog record conflicts with an existing key or its parent."""
+
+
+class CatalogNotFound(ValueError):
+    """No catalog entry matches the requested identifier."""
+
+
 class SourceNotFoundException(StorageException):
     pass
 

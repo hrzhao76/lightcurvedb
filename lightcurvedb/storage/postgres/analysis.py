@@ -13,6 +13,7 @@ from psycopg.rows import class_row
 from lightcurvedb.models.statistics import SourceStatistics
 from lightcurvedb.storage.postgres.flux import PostgresFluxMeasurementStorage
 from lightcurvedb.storage.postgres.lightcurves import PostgresLightcurveProvider
+from lightcurvedb.storage.postgres.schema import CATALOG_OBSERVATIONS
 from lightcurvedb.storage.prototype.analysis import ProvidesAnalysis
 
 
@@ -51,6 +52,7 @@ class PostgresAnalysisProvider(ProvidesAnalysis):
         """
         where_clauses = [
             "source_id = %(source_id)s",
+            CATALOG_OBSERVATIONS,
             "frequency = %(frequency)s",
         ]
         params: dict[str, int | str | datetime | UUID] = {
@@ -198,7 +200,7 @@ class PostgresAnalysisProvider(ProvidesAnalysis):
         Note that in both implementations, a source with no measurements in the last
         30 days would report no median_flux.
         """
-        query = """
+        query = f"""
             SELECT
                 source_id,
                 module,
@@ -206,6 +208,7 @@ class PostgresAnalysisProvider(ProvidesAnalysis):
                 PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY flux) as median_flux
             FROM flux_measurements
             WHERE time >= now() - interval '30 days'
+              AND {CATALOG_OBSERVATIONS}
             GROUP BY source_id, module, frequency
         """
 

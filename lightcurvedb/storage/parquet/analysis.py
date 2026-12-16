@@ -4,19 +4,23 @@ Analysis of flux measurements and lightcurves.
 
 from __future__ import annotations
 
-import asyncio
 from datetime import datetime
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 import pandas as pd
 
 from lightcurvedb.models.statistics import SourceStatistics
-from lightcurvedb.storage.parquet.flux import PandasFluxMeasurementStorage
+from lightcurvedb.storage.parquet.flux import measurements_frame
 from lightcurvedb.storage.prototype.analysis import ProvidesAnalysis
+
+if TYPE_CHECKING:
+    from lightcurvedb.storage.parquet.flux import PandasFluxMeasurementStorage
+    from lightcurvedb.storage.sqlite.measurements import SQLiteFluxStorage
 
 
 class PandasAnalysis(ProvidesAnalysis):
-    def __init__(self, flux_storage: PandasFluxMeasurementStorage):
+    def __init__(self, flux_storage: PandasFluxMeasurementStorage | SQLiteFluxStorage):
         self.flux_storage = flux_storage
 
     async def setup(self) -> None:
@@ -39,9 +43,28 @@ class PandasAnalysis(ProvidesAnalysis):
         given frequency.
         """
 
-        if (table := await self.flux_storage._read_file(source_id)) is None:
+        measurements = await self.flux_storage.get_all_for_source(source_id)
+        if not measurements:
             raise ValueError(f"No flux data for source {source_id}")
+        return self.summarize_flux(
+            measurements_frame(measurements),
+            source_id,
+            module,
+            frequency,
+            start_time,
+            end_time,
+        )
 
+    @staticmethod
+    def summarize_flux(
+        table: pd.DataFrame,
+        source_id: UUID,
+        module: str,
+        frequency: int,
+        start_time: datetime | None,
+        end_time: datetime | None,
+    ) -> SourceStatistics:
+        """Summarize one frequency and module over an inclusive time interval."""
         filtered = table
 
         if module != "all":
@@ -50,9 +73,11 @@ class PandasAnalysis(ProvidesAnalysis):
         filtered = filtered[filtered["frequency"] == frequency]
 
         if start_time is not None:
-            filtered = filtered[filtered["time"] >= start_time]
+            filtered = filtered[
+                filtered["time"] >= pd.to_datetime(start_time, utc=True)
+            ]
         if end_time is not None:
-            filtered = filtered[filtered["time"] <= end_time]
+            filtered = filtered[filtered["time"] <= pd.to_datetime(end_time, utc=True)]
 
         if filtered.empty:
             raise ValueError(
@@ -117,9 +142,10 @@ class PandasAnalysis(ProvidesAnalysis):
         """
         Get source statistics across all frequencies and modules.
         """
-        table = await self.flux_storage._read_file(source_id)
-        if table is None or table.empty:
+        measurements = await self.flux_storage.get_all_for_source(source_id)
+        if not measurements:
             return {}
+        table = measurements_frame(measurements)
 
         module_frequency_pairs = (
             table[["module", "frequency"]]
@@ -136,23 +162,13 @@ class PandasAnalysis(ProvidesAnalysis):
             unique_frequencies = sorted({frequency for _, frequency in pairs})
             pairs = [("all", freq) for freq in unique_frequencies]
 
-        statistics = await asyncio.gather(
-            *[
-                self.get_source_statistics_for_frequency_and_module(
-                    source_id=source_id,
-                    module=module,
-                    frequency=frequency,
-                    start_time=start_time,
-                    end_time=end_time,
-                )
-                for module, frequency in pairs
-            ]
-        )
-
-        if collate_modules:
-            return {str(stats.frequency): stats for stats in statistics}
-
-        return {f"{stats.module}_{stats.frequency}": stats for stats in statistics}
+        statistics = {}
+        for module, frequency in pairs:
+            key = str(frequency) if collate_modules else f"{module}_{frequency}"
+            statistics[key] = self.summarize_flux(
+                table, source_id, module, frequency, start_time, end_time
+            )
+        return statistics
 
     async def get_median_flux_for_all_sources(self) -> dict[UUID, dict[str, float]]:
         """
@@ -164,17 +180,11 @@ class PandasAnalysis(ProvidesAnalysis):
         """
         result: dict[UUID, dict[str, float]] = {}
 
-        base_path = self.flux_storage.base_path
-        if not base_path.exists():
-            return result
-
-        for path in base_path.glob("*.parquet"):
-            source_id = UUID(path.stem)
-            table = await self.flux_storage._read_file(source_id)
-
-            if table is None or table.empty:
+        for source_id in await self.flux_storage.observed_source_ids():
+            measurements = await self.flux_storage.get_all_for_source(source_id)
+            if not measurements:
                 continue
-
+            table = measurements_frame(measurements)
             medians = table.groupby(["module", "frequency"])["flux"].median()
             result[source_id] = {
                 f"{module}_{int(frequency)}": float(value)

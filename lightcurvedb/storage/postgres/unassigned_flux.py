@@ -2,84 +2,69 @@
 PostgreSQL implementation of unassigned flux measurement storage.
 """
 
-import json
 from uuid import UUID
 
+from psycopg import AsyncCursor
+from psycopg.errors import ForeignKeyViolation
 from psycopg.rows import class_row
 
 from lightcurvedb.models import UnassignedFluxMeasurement
 from lightcurvedb.models.exceptions import UnassignedFluxMeasurementNotFoundException
-from lightcurvedb.storage.postgres.pooler import PostgresPoolUser
-from lightcurvedb.storage.postgres.schema import UNASSIGNED_FLUX_MEASUREMENTS_TABLE
+from lightcurvedb.models.flags import PhotometryAssignment
+from lightcurvedb.storage.postgres.flux import (
+    PostgresFluxMeasurementStorage,
+    lock_candidate_flux,
+)
+from lightcurvedb.storage.postgres.schema import REVIEW_OBSERVATIONS
 from lightcurvedb.storage.prototype.unassigned_flux import (
     ProvidesUnassignedFluxMeasurementStorage,
 )
 
 
+async def move_candidate_observations(
+    cursor: AsyncCursor, source_id: UUID, target_source_id: UUID
+) -> None:
+    """Reassign pending flux measurements and cutouts within the caller's transaction."""
+    for table in ("flux_measurements", "cutouts"):
+        await cursor.execute(
+            f"UPDATE {table} SET source_id = %s WHERE source_id = %s AND assignment = %s",
+            (target_source_id, source_id, PhotometryAssignment.UNASSIGNED),
+        )
+
+
 class PostgresUnassignedFluxMeasurementStorage(
-    ProvidesUnassignedFluxMeasurementStorage, PostgresPoolUser
+    ProvidesUnassignedFluxMeasurementStorage
 ):
     """
     PostgreSQL storage for measurements awaiting cross-match review.
     """
 
+    def __init__(self, fluxes: PostgresFluxMeasurementStorage):
+        self.fluxes = fluxes
+
     async def setup(self) -> None:
-        async with self.cursor() as cur:
-            await cur.execute(UNASSIGNED_FLUX_MEASUREMENTS_TABLE)
+        """Candidate measurements use the flux storage schema."""
 
     async def create(self, measurement: UnassignedFluxMeasurement) -> UUID:
-        """
-        Insert an unassigned flux measurement.
-        """
-        query = """
-            INSERT INTO unassigned_flux_measurements (
-                measurement_id, frequency, module, source_id, time, ra, dec,
-                ra_uncertainty, dec_uncertainty, flux, flux_err, extra, flags, flag_overrides
-            )
-            VALUES (
-                %(measurement_id)s, %(frequency)s, %(module)s, %(source_id)s,
-                %(time)s, %(ra)s, %(dec)s, %(ra_uncertainty)s,
-                %(dec_uncertainty)s, %(flux)s, %(flux_err)s, %(extra)s, %(flags)s, %(flag_overrides)s
-            )
-            RETURNING measurement_id
-        """
-
-        with self.tracer.start_as_current_span(
-            "create_unassigned_flux_measurement"
-        ) as span:
-            span.set_attribute(
-                "unassigned_flux.measurement_id", str(measurement.measurement_id)
-            )
-
-            params = measurement.model_dump()
-            if params["extra"] is not None:
-                params["extra"] = json.dumps(params["extra"])
-
-            async with self.cursor() as cur:
-                await cur.execute(query, params)
-                row = await cur.fetchone()
-
-            if row is None:
-                raise ValueError("INSERT RETURNING measurement_id returned no row")
-            return row[0]
+        """Store an observation with its supplied assignment state."""
+        return await self.fluxes.create(measurement)
 
     async def get(self, measurement_id: UUID) -> UnassignedFluxMeasurement:
         """
         Retrieve an unassigned flux measurement by ID.
         """
-        query = """
-            SELECT measurement_id, frequency, module, source_id, time, ra, dec,
-                   ra_uncertainty, dec_uncertainty, flux, flux_err, extra, flags, flag_overrides
-            FROM unassigned_flux_measurements
-            WHERE measurement_id = %(measurement_id)s
+        query = f"""
+            SELECT *
+            FROM flux_measurements
+            WHERE measurement_id = %(measurement_id)s AND {REVIEW_OBSERVATIONS}
         """
 
-        with self.tracer.start_as_current_span(
+        with self.fluxes.tracer.start_as_current_span(
             "get_unassigned_flux_measurement"
         ) as span:
             span.set_attribute("unassigned_flux.measurement_id", str(measurement_id))
 
-            async with self.cursor(
+            async with self.fluxes.cursor(
                 row_factory=class_row(UnassignedFluxMeasurement)
             ) as cur:
                 await cur.execute(query, {"measurement_id": measurement_id})
@@ -95,20 +80,19 @@ class PostgresUnassignedFluxMeasurementStorage(
         """
         Retrieve all unassigned flux measurements for a source.
         """
-        query = """
-            SELECT measurement_id, frequency, module, source_id, time, ra, dec,
-                   ra_uncertainty, dec_uncertainty, flux, flux_err, extra, flags, flag_overrides
-            FROM unassigned_flux_measurements
-            WHERE source_id = %(source_id)s
+        query = f"""
+            SELECT *
+            FROM flux_measurements
+            WHERE source_id = %(source_id)s AND {REVIEW_OBSERVATIONS}
             ORDER BY time, measurement_id
         """
 
-        with self.tracer.start_as_current_span(
+        with self.fluxes.tracer.start_as_current_span(
             "get_unassigned_flux_measurements_for_source"
         ) as span:
             span.set_attribute("unassigned_source.source_id", str(source_id))
 
-            async with self.cursor(
+            async with self.fluxes.cursor(
                 row_factory=class_row(UnassignedFluxMeasurement)
             ) as cur:
                 await cur.execute(query, {"source_id": source_id})
@@ -119,13 +103,7 @@ class PostgresUnassignedFluxMeasurementStorage(
         Reassign every measurement from one unassigned source to another.
         """
 
-        query = """
-            UPDATE unassigned_flux_measurements
-            SET source_id = %(target_source_id)s
-            WHERE source_id = %(source_id)s
-        """
-
-        with self.tracer.start_as_current_span(
+        with self.fluxes.tracer.start_as_current_span(
             "move_unassigned_flux_measurements"
         ) as span:
             span.set_attribute("unassigned_source.source_id", str(source_id))
@@ -133,27 +111,49 @@ class PostgresUnassignedFluxMeasurementStorage(
                 "unassigned_source.target_source_id", str(target_source_id)
             )
 
-            async with self.cursor() as cur:
-                await cur.execute(
-                    query,
-                    {"source_id": source_id, "target_source_id": target_source_id},
-                )
+            async with self.fluxes.cursor() as cur:
+                await move_candidate_observations(cur, source_id, target_source_id)
 
     async def delete(self, measurement_id: UUID) -> None:
         """
-        Delete an unassigned flux measurement by ID.
+        Remove a candidate measurement, retaining the catalog row after promotion.
         """
-        with self.tracer.start_as_current_span(
+        with self.fluxes.tracer.start_as_current_span(
             "delete_unassigned_flux_measurement"
         ) as span:
             span.set_attribute("unassigned_flux.measurement_id", str(measurement_id))
-            await self.get(measurement_id)
+            async with (
+                self.fluxes.connect() as conn,
+                conn.transaction(),
+                conn.cursor() as cur,
+            ):
+                observation = await lock_candidate_flux(cur, measurement_id)
+                if observation is None:
+                    raise UnassignedFluxMeasurementNotFoundException(
+                        f"Unassigned flux measurement {measurement_id} not found"
+                    )
 
-            async with self.cursor() as cur:
-                await cur.execute(
-                    """
-                    DELETE FROM unassigned_flux_measurements
-                    WHERE measurement_id = %(measurement_id)s
-                    """,
-                    {"measurement_id": measurement_id},
-                )
+                source_id, assignment, cutout_assignment = observation
+                if assignment != PhotometryAssignment.ASSIGNED:
+                    if cutout_assignment is not None:
+                        raise ForeignKeyViolation(
+                            f"Cutout still references measurement {measurement_id}"
+                        )
+                    await cur.execute(
+                        """DELETE FROM flux_measurements
+                           WHERE measurement_id = %s AND source_id = %s AND assignment = %s""",
+                        (measurement_id, source_id, assignment),
+                    )
+                    return
+
+                for table in ("cutouts", "flux_measurements"):
+                    await cur.execute(
+                        f"""UPDATE {table} SET assignment = %s
+                            WHERE measurement_id = %s AND source_id = %s AND assignment = %s""",
+                        (
+                            PhotometryAssignment.DETACHED,
+                            measurement_id,
+                            source_id,
+                            PhotometryAssignment.ASSIGNED,
+                        ),
+                    )

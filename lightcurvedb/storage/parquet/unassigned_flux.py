@@ -1,98 +1,108 @@
-"""
-Parquet implementation of unassigned flux measurement storage.
-"""
+"""Candidate review views of the ordinary flux partitions."""
 
-from collections.abc import Iterable
 from uuid import UUID
 
-import pandas as pd
+from asyncer import asyncify
 
 from lightcurvedb.models import UnassignedFluxMeasurement
-from lightcurvedb.models.exceptions import UnassignedFluxMeasurementNotFoundException
+from lightcurvedb.models.exceptions import (
+    CatalogConflict,
+    UnassignedFluxMeasurementNotFoundException,
+)
+from lightcurvedb.models.flags import REVIEW_ASSIGNMENTS, PhotometryAssignment
+from lightcurvedb.storage.parquet.cutout import PandasCutoutStorage
 from lightcurvedb.storage.parquet.flux import PandasFluxMeasurementStorage
+from lightcurvedb.storage.parquet.observations import (
+    measurement_files,
+    move_pending,
+    read_observations,
+    select_observations,
+    write_observations,
+)
 from lightcurvedb.storage.prototype.unassigned_flux import (
     ProvidesUnassignedFluxMeasurementStorage,
 )
 
 
-class PandasUnassignedFluxMeasurementStorage(
-    PandasFluxMeasurementStorage, ProvidesUnassignedFluxMeasurementStorage
-):
-    """
-    Parquet storage for measurements awaiting cross-match review.
-    """
+class PandasUnassignedFluxMeasurementStorage(ProvidesUnassignedFluxMeasurementStorage):
+    def __init__(
+        self, fluxes: PandasFluxMeasurementStorage, cutouts: PandasCutoutStorage
+    ):
+        self.fluxes = fluxes
+        self.cutouts = cutouts
 
-    def _new_table(
-        self, measurements: Iterable[UnassignedFluxMeasurement]
-    ) -> pd.DataFrame:
-        table = pd.DataFrame(
-            [
-                {
-                    **measurement.model_dump(),
-                    "measurement_id": str(measurement.measurement_id),
-                    "source_id": str(measurement.source_id),
-                }
-                for measurement in measurements
-            ]
+    async def setup(self) -> None:
+        """Use the ordinary flux partitions."""
+        await self.fluxes.setup()
+
+    async def create(self, measurement: UnassignedFluxMeasurement) -> UUID:
+        """Store a candidate measurement in the flux partitions."""
+        return await self.fluxes.create(measurement)
+
+    @asyncify
+    def get(self, measurement_id: UUID) -> UnassignedFluxMeasurement:
+        """Retrieve a candidate measurement, including its history after review."""
+        rows = select_observations(
+            self.fluxes.base_path, measurement_id=measurement_id, unassigned=True
         )
+        if not rows:
+            raise UnassignedFluxMeasurementNotFoundException(
+                f"Unassigned flux measurement {measurement_id} not found"
+            )
+        return UnassignedFluxMeasurement.model_validate(rows[0])
 
-        table.set_index("measurement_id", inplace=True)
-
-        return table
-
-    async def get(self, measurement_id: UUID) -> UnassignedFluxMeasurement:
-        """
-        Retrieve an unassigned flux measurement by ID.
-        """
-        measurement_id_str = str(measurement_id)
-        if not self.base_path.exists():
-            raise UnassignedFluxMeasurementNotFoundException("Table not found")
-
-        for path in self.base_path.glob("*.parquet"):
-            source_id = UUID(path.stem)
-            table = await self._read_file(source_id)
-            if table is None or measurement_id_str not in table.index:
-                continue
-
-            data = table.loc[measurement_id_str].to_dict()
-            data["measurement_id"] = measurement_id_str
-            return UnassignedFluxMeasurement.model_validate(data)
-
-        raise UnassignedFluxMeasurementNotFoundException(
-            f"Unassigned flux measurement {measurement_id} not found"
+    @asyncify
+    def get_for_source(self, source_id: UUID) -> list[UnassignedFluxMeasurement]:
+        """Retrieve a candidate's measurements in observation order."""
+        rows = select_observations(
+            self.fluxes.base_path, source_id=source_id, unassigned=True
         )
-
-    async def get_for_source(self, source_id: UUID) -> list[UnassignedFluxMeasurement]:
-        """
-        Retrieve all unassigned flux measurements for a source.
-        """
-        if (table := await self._read_file(source_id)) is None:
-            return []
-
-        measurements = []
-        for measurement_id, row in table.sort_values(["time"]).iterrows():
-            data = row.to_dict()
-            data["measurement_id"] = str(measurement_id)
-            measurements.append(UnassignedFluxMeasurement.model_validate(data))
-        return measurements
+        rows.sort(key=lambda row: (row["time"], row["measurement_id"]))
+        return [UnassignedFluxMeasurement.model_validate(row) for row in rows]
 
     async def move_to_source(self, *, source_id: UUID, target_source_id: UUID) -> None:
-        """
-        Move one local source file's measurements into another source file.
-        """
-        measurements = await self.get_for_source(source_id)
+        """Reassign pending flux measurements and cutouts to another candidate."""
+        for directory in (self.fluxes.base_path, self.cutouts.base_path):
+            await move_pending(directory, source_id, target_source_id)
 
-        if not measurements:
-            return
-
-        await self.create_batch(
-            [
-                measurement.model_copy(update={"source_id": target_source_id})
-                for measurement in measurements
+    @asyncify
+    def delete(self, measurement_id: UUID) -> None:
+        """Remove a measurement from candidate history, preserving assigned flux."""
+        key = str(measurement_id)
+        for path, rows, matches in measurement_files(self.fluxes.base_path, key):
+            detections = [
+                row for row in matches if row["assignment"] in REVIEW_ASSIGNMENTS
             ]
-        )
+            if not detections:
+                continue
+            review_only = any(
+                row["assignment"] != PhotometryAssignment.ASSIGNED for row in detections
+            )
+            if review_only and any(measurement_files(self.cutouts.base_path, key)):
+                raise CatalogConflict(
+                    f"Cutout still references measurement {measurement_id}"
+                )
 
-        table = await self._read_file(source_id)
+            image_path = self.cutouts.base_path / path.name
+            images = read_observations(image_path)
+            promoted_images = [
+                image
+                for image in images
+                if image["measurement_id"] == key
+                and image["assignment"] == PhotometryAssignment.ASSIGNED
+            ]
+            if promoted_images:
+                for image in promoted_images:
+                    image["assignment"] = PhotometryAssignment.DETACHED
+                write_observations(image_path, images)
 
-        if table is not None:
-            await self._write_file(source_id, table.iloc[0:0])
+            for row in detections:
+                if row["assignment"] == PhotometryAssignment.ASSIGNED:
+                    row["assignment"] = PhotometryAssignment.DETACHED
+            kept = [
+                row
+                for row in rows
+                if row["measurement_id"] != key
+                or row["assignment"] not in REVIEW_ASSIGNMENTS
+            ]
+            write_observations(path, kept)

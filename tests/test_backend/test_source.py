@@ -11,7 +11,7 @@ from lightcurvedb.client.source import (
     source_read_in_radius,
 )
 from lightcurvedb.models.exceptions import SourceNotFoundException
-from lightcurvedb.models.source import Source
+from lightcurvedb.models.source import Source, SourceProperties
 
 
 @pytest.mark.asyncio(loop_scope="session")
@@ -31,16 +31,25 @@ async def test_read_all_sources(backend):
 
 @pytest.mark.asyncio(loop_scope="session")
 async def test_source_read_all_includes_median_flux(backend, setup_test_data):
-    sources = await source_read_all(backend)
+    original = await backend.sources.get(setup_test_data[0])
+    saved = SourceProperties(median_flux={"other_90": 11.0}, catalog="ACT")
+    await backend.sources.update(original.model_copy(update={"properties": saved}))
+    try:
+        sources = await source_read_all(backend)
+    finally:
+        await backend.sources.update(original)
     sources_by_id = {source.source_id: source for source in sources}
 
     # Every seeded source has flux measurements in exactly 4 of the 6 bands.
     seeded_source = sources_by_id[setup_test_data[0]]
 
     assert seeded_source.properties is not None
-    assert len(seeded_source.properties.median_flux) == 4
+    assert seeded_source.properties.catalog == "ACT"
+    medians = seeded_source.properties.median_flux.copy()
+    assert medians.pop("other_90") == 11.0
+    assert len(medians) == 4
 
-    for key, value in seeded_source.properties.median_flux.items():
+    for key, value in medians.items():
         module, _, frequency = key.rpartition("_")
         assert module == "i1"
         assert int(frequency) in (30, 40, 90, 150, 220, 280)

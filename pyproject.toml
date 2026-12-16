@@ -2,9 +2,17 @@
 requires = ["setuptools"]
 build-backend = "setuptools.build_meta"
 
+[tool.setuptools.packages.find]
+include = ["lightcurvedb*", "mapcat*", "socat*"]
+
+[tool.setuptools.package-data]
+lightcurvedb = ["py.typed"]
+mapcat = ["LICENSE"]
+socat = ["LICENSE"]
+
 [project]
 name = "lightcurvedb"
-version = "0.1.1"
+version = "0.2.0"
 requires-python = ">=3.11"
 dependencies = [
     "pydantic",
@@ -15,7 +23,6 @@ dependencies = [
     "testcontainers",
     "loguru",
     "tqdm",
-    "socat>=1.0.0",
     "astropy",
     "uuid7==0.1.0",
     "pandas[pyarrow]",
@@ -25,6 +32,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+source-tools = [
+    "astropydantic", "astroquery", "httpx", "requests", "scipy", "uuid7-standard",
+]
+map-tools = ["h5py", "matplotlib", "pixell"]
 dev = [
     "pytest",
     "pytest-asyncio",
@@ -41,7 +52,23 @@ telemetry = [
 [project.scripts]
 lightcurvedb-ephemeral = "lightcurvedb.cli.ephemeral:main"
 lightcurvedb-setup = "lightcurvedb.cli.setup:main"
-lightcurvedb-socat = "lightcurvedb.cli.socat:main"
+actingest = "lightcurvedb.toolkit.maps.act:main"
+mapcatmigrate = "lightcurvedb.cli.setup:main"
+mapcatreset = "lightcurvedb.toolkit.maps.reset:main"
+updatesky = "lightcurvedb.toolkit.maps.update_sky_coverage:main"
+socat-act-fits = "lightcurvedb.toolkit.sources.actfits:main"
+socat-websky-csv = "lightcurvedb.toolkit.sources.webskycsv:main"
+socat-migrate = "socat.migrate:migrate"
+socat-jpl-parqet = "lightcurvedb.toolkit.sources.jplparquet:main"
+socat-jpl-parquet = "lightcurvedb.toolkit.sources.jplparquet:main"
+socat-build-db = "lightcurvedb.toolkit.sources.bulk_sqlite:main"
+socat-text = "lightcurvedb.toolkit.sources.textingest:main"
+socat-mpc-parquet = "lightcurvedb.toolkit.sources.mpc_ingest:main"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+addopts = "--import-mode=importlib"
+testpaths = ["tests", "tests_mapcat", "tests_socat"]
 
 [tool.ruff.lint]
 extend-select = ["I"]

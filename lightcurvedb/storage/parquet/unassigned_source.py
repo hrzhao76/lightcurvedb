@@ -2,6 +2,8 @@
 Parquet implementation of unassigned source storage.
 """
 
+import json
+from asyncio import to_thread
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -9,16 +11,16 @@ from uuid import UUID
 
 import astropy.units as u
 import pandas as pd
+import pyarrow.compute as pc
 from astropy.coordinates import SkyCoord
-from asyncer import asyncify
 
 from lightcurvedb.models import (
     CandidateReviewConflictError,
-    FluxMeasurement,
     Source,
     UnassignedSource,
 )
 from lightcurvedb.models.exceptions import UnassignedSourceNotFoundException
+from lightcurvedb.models.flags import PhotometryAssignment
 from lightcurvedb.models.review import (
     CandidateDecisionCommand,
     CandidateMerge,
@@ -26,14 +28,47 @@ from lightcurvedb.models.review import (
     CandidateReviewDecision,
     decision_metadata,
 )
-from lightcurvedb.storage.prototype.flux import ProvidesFluxMeasurementStorage
-from lightcurvedb.storage.prototype.source import ProvidesSourceStorage
-from lightcurvedb.storage.prototype.unassigned_flux import (
-    ProvidesUnassignedFluxMeasurementStorage,
+from lightcurvedb.storage.parquet.cutout import PandasCutoutStorage
+from lightcurvedb.storage.parquet.flux import PandasFluxMeasurementStorage
+from lightcurvedb.storage.parquet.observations import (
+    has_observations,
+    move_pending,
+    read_observations,
+    write_observations,
 )
+from lightcurvedb.storage.parquet.source import StoredSource, source_row
+from lightcurvedb.storage.parquet.table import read_frame, save_rows
 from lightcurvedb.storage.prototype.unassigned_source import (
     ProvidesUnassignedSourceStorage,
 )
+
+
+def review_fields(source: UnassignedSource) -> dict:
+    """Encode a candidate's shared position and review columns."""
+    row = source.model_dump(mode="json", exclude={"source_id", "extra"})
+    row.update(
+        first_seen=source.first_seen,
+        last_seen=source.last_seen,
+        reviewed_at=source.reviewed_at,
+        candidate_extra=source.extra.model_dump_json() if source.extra else None,
+    )
+    if row["review_metadata"] is not None:
+        row["review_metadata"] = json.dumps(row["review_metadata"], allow_nan=False)
+    return row
+
+
+def candidates_from_frame(frame: pd.DataFrame) -> list[UnassignedSource]:
+    """Read the indexed source identity and its review metadata."""
+    candidates = []
+    for source_id, row in frame.to_dict("index").items():
+        row["extra"] = row["candidate_extra"]
+        for field in ("extra", "review_metadata"):
+            if row[field] is not None:
+                row[field] = json.loads(row[field])
+        candidates.append(
+            UnassignedSource.model_validate(row | {"source_id": source_id})
+        )
+    return candidates
 
 
 class PandasUnassignedSourceStorage(ProvidesUnassignedSourceStorage):
@@ -45,151 +80,90 @@ class PandasUnassignedSourceStorage(ProvidesUnassignedSourceStorage):
         self,
         path: Path,
         *,
-        sources: ProvidesSourceStorage,
-        fluxes: ProvidesFluxMeasurementStorage,
-        unassigned_fluxes: ProvidesUnassignedFluxMeasurementStorage,
+        fluxes: PandasFluxMeasurementStorage,
+        cutouts: PandasCutoutStorage,
     ):
         self.path = path
-        self.sources = sources
-        self.fluxes = fluxes
-        self.unassigned_fluxes = unassigned_fluxes
-
-        self._read_file = asyncify(self._read_file_sync)
-        self._write_file = asyncify(self._write_file_sync)
+        self.observation_directories = (fluxes.base_path, cutouts.base_path)
 
     async def setup(self) -> None:
-        """
-        Set up the unassigned source storage system.
-        """
-        pass
-
-    def _read_file_sync(self) -> pd.DataFrame | None:
-        if not self.path.exists():
-            return None
-        return pd.read_parquet(self.path)
-
-    def _write_file_sync(self, table: pd.DataFrame) -> None:
-        table.to_parquet(self.path)
-
-    @staticmethod
-    def _source_data(row, source_id: UUID) -> dict:
-        data = row.to_dict()
-
-        for field in ("reviewed_by", "reviewed_at", "review_metadata"):
-            value = data.get(field)
-
-            if value is None or (
-                not isinstance(value, (dict, list)) and pd.isna(value)
-            ):
-                data[field] = None
-
-        data["source_id"] = str(source_id)
-
-        return data
+        """Candidate reviews use the file initialized by the source provider."""
 
     async def create(self, source: UnassignedSource) -> UUID:
         """
         Create an unassigned source and return its ID.
         """
-        new_table = pd.DataFrame([source.model_dump()])
-        new_table["source_id"] = new_table["source_id"].astype(str)
-        new_table.set_index("source_id", inplace=True)
-
-        if (table := await self._read_file()) is not None:
-            new_table = pd.concat([table, new_table])
-
-        await self._write_file(new_table)
-
+        row = source_row(
+            Source(source_id=source.source_id, name=None, ra=source.ra, dec=source.dec)
+        )
+        await save_rows(
+            self.path, [row | review_fields(source) | {"is_unassigned": True}]
+        )
         return source.source_id
+
+    async def review_frame(self, source_id: UUID) -> pd.DataFrame:
+        """Read a source with a candidate review, including after a decision."""
+        frame = await read_frame(
+            self.path,
+            filters=(pc.field("source_id") == str(source_id))
+            & pc.field("status").is_valid(),
+        )
+        if frame.empty:
+            raise UnassignedSourceNotFoundException(
+                f"Unassigned source {source_id} not found"
+            )
+        return frame
 
     async def get(self, source_id: UUID) -> UnassignedSource:
         """
         Retrieve an unassigned source by ID.
         """
-        if (table := await self._read_file()) is None:
-            raise UnassignedSourceNotFoundException("Table not found")
-
-        try:
-            row = table.loc[str(source_id)]
-        except KeyError:
-            raise UnassignedSourceNotFoundException(
-                f"Unassigned source {source_id} not found"
-            )
-
-        return UnassignedSource.model_validate(self._source_data(row, source_id))
+        return candidates_from_frame(await self.review_frame(source_id))[0]
 
     async def replace(self, source: UnassignedSource) -> None:
-        """
-        Replace one source row for the non-transactional local backend.
-        """
-        if (table := await self._read_file()) is None:
-            raise UnassignedSourceNotFoundException("Table not found")
+        """Replace one source row in the Parquet file."""
+        frame = await self.review_frame(source.source_id)
+        row = frame.reset_index().to_dict("records")[0] | review_fields(source)
+        await save_rows(self.path, [row], replace=True)
 
-        source_id = str(source.source_id)
-
-        if source_id not in table.index:
-            raise UnassignedSourceNotFoundException(
-                f"Unassigned source {source.source_id} not found"
-            )
-
-        for field, value in source.model_dump().items():
-            if field != "source_id":
-                table.at[source_id, field] = value
-
-        await self._write_file(table)
+    async def unmatched(
+        self, source_id: UUID, version: int | None = None
+    ) -> UnassignedSource:
+        """Load a candidate for review and check its expected version."""
+        source = await self.get(source_id)
+        if source.status != "unmatched":
+            raise CandidateReviewConflictError("Only unmatched sources may be reviewed")
+        if version is not None and source.version != version:
+            raise CandidateReviewConflictError("Unassigned source review is stale")
+        return source
 
     async def merge(self, command: CandidateMergeCommand) -> CandidateMerge:
-        """
-        Merge one unmatched source into another with best-effort local writes.
-        """
+        """Move the candidate's observations to the target and record the merge."""
         if command.source_id == command.target_source_id:
             raise CandidateReviewConflictError(
                 "An unassigned source cannot be merged into itself"
             )
 
-        source = await self.get(command.source_id)
-        target = await self.get(command.target_source_id)
+        source = await self.unmatched(command.source_id, command.expected_version)
+        target = await self.unmatched(command.target_source_id)
 
-        self._validate_unmatched(
-            source.status,
-            source.version,
-            command.expected_version,
-        )
+        for directory in self.observation_directories:
+            await move_pending(directory, source.source_id, target.source_id)
 
-        if target.status != "unmatched":
-            raise CandidateReviewConflictError(
-                "Only unmatched sources may be merge targets"
-            )
+        source.status = "merged"
+        source.version += 1
+        source.reviewed_by = command.reviewer
+        source.reviewed_at = datetime.now(UTC)
+        source.review_metadata = {
+            "target_source_id": str(target.source_id),
+            "reason": command.reason,
+        }
+        await self.replace(source)
 
-        await self.unassigned_fluxes.move_to_source(
-            source_id=source.source_id,
-            target_source_id=target.source_id,
-        )
-
-        await self.replace(
-            source.model_copy(
-                update={
-                    "status": "merged",
-                    "version": source.version + 1,
-                    "reviewed_by": command.reviewer,
-                    "reviewed_at": datetime.now(UTC),
-                    "review_metadata": {
-                        "target_source_id": str(target.source_id),
-                        "reason": command.reason,
-                    },
-                }
-            )
-        )
-
-        await self.replace(
-            target.model_copy(
-                update={
-                    "first_seen": min(source.first_seen, target.first_seen),
-                    "last_seen": max(source.last_seen, target.last_seen),
-                    "version": target.version + 1,
-                }
-            )
-        )
+        target.first_seen = min(source.first_seen, target.first_seen)
+        target.last_seen = max(source.last_seen, target.last_seen)
+        target.version += 1
+        await self.replace(target)
 
         return CandidateMerge(
             source_id=source.source_id,
@@ -199,78 +173,41 @@ class PandasUnassignedSourceStorage(ProvidesUnassignedSourceStorage):
     async def decide(
         self, command: CandidateDecisionCommand
     ) -> CandidateReviewDecision:
-        """
-        Record one terminal decision with best-effort local writes.
-        """
-        source = await self.get(command.source_id)
+        """Record the decision and assign accepted observations to a catalog source."""
+        source = await self.unmatched(command.source_id, command.expected_version)
+        frame = await self.review_frame(source.source_id)
+        row = frame.reset_index().to_dict("records")[0]
 
-        self._validate_unmatched(
-            source.status,
-            source.version,
-            command.expected_version,
-        )
+        if command.outcome == "noise":
+            assignment = PhotometryAssignment.NOISE
+        else:
+            assignment = PhotometryAssignment.ASSIGNED
+            row["name"] = command.novel_name or command.external_evidence.identifier
+            row["is_unassigned"] = False
 
-        canonical_source_id = None
+        for directory in self.observation_directories:
+            path = directory / f"{source.source_id}.parquet"
+            rows = await to_thread(read_observations, path)
+            pending = [
+                item
+                for item in rows
+                if item["assignment"] == PhotometryAssignment.UNASSIGNED
+            ]
+            if pending:
+                for item in pending:
+                    item["assignment"] = assignment
+                await to_thread(write_observations, path, rows)
 
-        if command.outcome != "noise":
-            source_name = command.novel_name or (
-                command.external_evidence.identifier
-                if command.external_evidence is not None
-                else None
-            )
-            canonical_source = Source(
-                name=source_name,
-                ra=source.ra,
-                dec=source.dec,
-            )
-            await self.sources.create(canonical_source)
-            canonical_source_id = canonical_source.source_id
-
-            measurements = await self.unassigned_fluxes.get_for_source(source.source_id)
-
-            if measurements:
-                await self.fluxes.create_batch(
-                    [
-                        FluxMeasurement.model_validate(
-                            {
-                                **measurement.model_dump(),
-                                "source_id": canonical_source_id,
-                            }
-                        )
-                        for measurement in measurements
-                    ]
-                )
-
-        await self.replace(
-            source.model_copy(
-                update={
-                    "status": command.outcome,
-                    "version": source.version + 1,
-                    "reviewed_by": command.reviewer,
-                    "reviewed_at": datetime.now(UTC),
-                    "review_metadata": decision_metadata(
-                        command,
-                        canonical_source_id=canonical_source_id,
-                    ),
-                }
-            )
-        )
+        source.status = command.outcome
+        source.version += 1
+        source.reviewed_by = command.reviewer
+        source.reviewed_at = datetime.now(UTC)
+        source.review_metadata = decision_metadata(command)
+        await save_rows(self.path, [row | review_fields(source)], replace=True)
 
         return CandidateReviewDecision(
-            source_id=source.source_id,
-            outcome=command.outcome,
-            canonical_source_id=canonical_source_id,
+            source_id=source.source_id, outcome=command.outcome
         )
-
-    @staticmethod
-    def _validate_unmatched(status: str, version: int, expected_version: int) -> None:
-        if status != "unmatched":
-            raise CandidateReviewConflictError(
-                "Only unmatched sources may receive a review decision"
-            )
-
-        if version != expected_version:
-            raise CandidateReviewConflictError("Unassigned source review is stale")
 
     async def get_all(
         self,
@@ -280,21 +217,11 @@ class PandasUnassignedSourceStorage(ProvidesUnassignedSourceStorage):
         """
         Retrieve all unassigned sources, optionally filtered by status.
         """
-        if (table := await self._read_file()) is None:
-            return []
-
-        if status is not None:
-            table = table.loc[table["status"] == status]
-
-        table = table.sort_values(["last_seen"], ascending=False)
-        sources = []
-
-        for source_id, row in table.iterrows():
-            sources.append(
-                UnassignedSource.model_validate(self._source_data(row, UUID(source_id)))
-            )
-
-        return sources
+        state = pc.field("status")
+        table = await read_frame(
+            self.path, filters=state.is_valid() if status is None else state == status
+        )
+        return candidates_from_frame(table.sort_values("last_seen", ascending=False))
 
     async def get_in_radius(
         self,
@@ -321,14 +248,26 @@ class PandasUnassignedSourceStorage(ProvidesUnassignedSourceStorage):
         """
         Delete an unassigned source by ID.
         """
-        if (table := await self._read_file()) is None:
-            raise UnassignedSourceNotFoundException("Table not found")
-
-        try:
-            table.drop(str(source_id), axis=0, inplace=True)
-        except KeyError:
+        table = await read_frame(self.path)
+        key = str(source_id)
+        if key not in table.index or pd.isna(table.at[key, "status"]):
             raise UnassignedSourceNotFoundException(
                 f"Unassigned source {source_id} not found"
             )
 
-        await self._write_file(table)
+        if table.at[key, "is_unassigned"]:
+            for directory in self.observation_directories:
+                if await has_observations(directory / f"{source_id}.parquet"):
+                    raise CandidateReviewConflictError(
+                        f"Candidate {source_id} still has observations"
+                    )
+            table = table.drop(key)
+        else:
+            for field in (
+                StoredSource.model_fields.keys()
+                - Source.model_fields.keys()
+                - {"is_unassigned"}
+            ):
+                table.at[key, field] = None
+
+        await to_thread(table.to_parquet, self.path)

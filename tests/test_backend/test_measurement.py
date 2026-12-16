@@ -10,6 +10,7 @@ import pytest
 from uuid_extensions import uuid7
 
 from lightcurvedb.models.cutout import Cutout
+from lightcurvedb.models.flags import PhotometryAssignment
 from lightcurvedb.models.flux import FluxMeasurement, MeasurementMetadata
 from lightcurvedb.storage.prototype.backend import Backend
 from lightcurvedb.storage.timescale.flux import TimescaleFluxMeasurementStorage
@@ -135,6 +136,22 @@ async def test_timescale_measurement_upsert(backend: Backend, setup_test_data):
                 and item.module == measurement.module
             ]
             assert len(matching) == 1
+
+        detection = measurement.model_copy(
+            update={
+                "measurement_id": uuid.uuid4(),
+                "assignment": PhotometryAssignment.UNASSIGNED,
+            }
+        )
+        assert await backend.fluxes.create(detection) == detection.measurement_id
+        try:
+            with pytest.raises(ValueError, match="already exists"):
+                await backend.fluxes.create(detection.model_copy(update={"flux": 9.0}))
+            stored = await backend.unassigned_fluxes.get(detection.measurement_id)
+            assert stored.flux == detection.flux
+            assert stored.assignment == PhotometryAssignment.UNASSIGNED
+        finally:
+            await backend.unassigned_fluxes.delete(detection.measurement_id)
     finally:
         await backend.fluxes.delete(measurement_id=measurement_id)
 

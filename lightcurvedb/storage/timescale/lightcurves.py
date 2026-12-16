@@ -53,9 +53,7 @@ class TimescaleLightcurveProvider(PostgresLightcurveProvider):
         Create the continuous aggregate materialized views and their
         refresh policies.
         """
-        async with self.flux_storage.cursor() as cur:
-            for statement in CONTINUOUS_AGGREGATES:
-                await cur.execute(statement)
+        await self.flux_storage.setup_schema(*CONTINUOUS_AGGREGATES)
 
     async def get_binned_instrument_lightcurve(
         self,

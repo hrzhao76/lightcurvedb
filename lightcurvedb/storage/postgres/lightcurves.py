@@ -21,6 +21,7 @@ from lightcurvedb.models.lightcurves import (
     SourceLightcurveInstrument,
 )
 from lightcurvedb.storage.postgres.flux import PostgresFluxMeasurementStorage
+from lightcurvedb.storage.postgres.schema import CATALOG_OBSERVATIONS
 from lightcurvedb.storage.prototype.lightcurves import ProvidesLightcurves
 
 
@@ -50,7 +51,7 @@ class PostgresLightcurveProvider(ProvidesLightcurves):
         Get a lightcurve for a specific source, module, and frequency.
         """
 
-        query = """
+        query = f"""
             SELECT
                 %(source_id)s AS source_id,
                 %(module)s AS module,
@@ -63,10 +64,12 @@ class PostgresLightcurveProvider(ProvidesLightcurves):
                 COALESCE(array_agg(flux_err), array[]::real[]) AS flux_err,
                 COALESCE(array_agg(extra), array[]::jsonb[]) AS extra,
                 COALESCE(array_agg(flags), array[]::bigint[]) AS flags,
-                COALESCE(array_agg(flag_overrides), array[]::bigint[]) AS flag_overrides
+                COALESCE(array_agg(flag_overrides), array[]::bigint[]) AS flag_overrides,
+                COALESCE(array_agg(assignment), array[]::bigint[]) AS assignment
             FROM (
                 SELECT * FROM flux_measurements
                 WHERE source_id = %(source_id)s
+                AND {CATALOG_OBSERVATIONS}
                 AND module = %(module)s
                 AND frequency = %(frequency)s
                 ORDER BY time
@@ -112,7 +115,7 @@ class PostgresLightcurveProvider(ProvidesLightcurves):
         Get a lightcurve for a specific source andd frequency, for all modules.
         """
 
-        query = """
+        query = f"""
             SELECT
                 %(source_id)s AS source_id,
                 %(frequency)s AS frequency,
@@ -125,10 +128,12 @@ class PostgresLightcurveProvider(ProvidesLightcurves):
                 COALESCE(array_agg(flux_err), array[]::real[]) AS flux_err,
                 COALESCE(array_agg(extra), array[]::jsonb[]) AS extra,
                 COALESCE(array_agg(flags), array[]::bigint[]) AS flags,
-                COALESCE(array_agg(flag_overrides), array[]::bigint[]) AS flag_overrides
+                COALESCE(array_agg(flag_overrides), array[]::bigint[]) AS flag_overrides,
+                COALESCE(array_agg(assignment), array[]::bigint[]) AS assignment
             FROM (
                 SELECT * FROM FLUX_MEASUREMENTS
                 WHERE source_id = %(source_id)s
+                AND {CATALOG_OBSERVATIONS}
                 AND frequency = %(frequency)s
                 ORDER BY time
                 LIMIT %(limit)s
@@ -170,7 +175,7 @@ class PostgresLightcurveProvider(ProvidesLightcurves):
         """
         Get a binned lightcurve for a specific source, module, and frequency.
         """
-        query = """
+        query = f"""
             SELECT
             COALESCE(array_agg(bin_time), array[]::timestamptz[]) AS time,
             COALESCE(array_agg(bin_ra), array[]::real[]) AS ra,
@@ -196,6 +201,7 @@ class PostgresLightcurveProvider(ProvidesLightcurves):
                 END AS bin_flux_err
             FROM FLUX_MEASUREMENTS
             WHERE source_id = %(source_id)s
+            AND {CATALOG_OBSERVATIONS}
             AND module = %(module)s
             AND frequency = %(frequency)s
             AND time >= %(start_time)s
@@ -257,7 +263,7 @@ class PostgresLightcurveProvider(ProvidesLightcurves):
         Get a binned lightcurve for a specific source and frequency, for all modules.
         """
 
-        query = """
+        query = f"""
             SELECT
             COALESCE(array_agg(bin_time), array[]::timestamptz[]) AS time,
             COALESCE(array_agg(bin_module), array[]::text[]) AS module,
@@ -284,6 +290,7 @@ class PostgresLightcurveProvider(ProvidesLightcurves):
                 END AS bin_flux_err
             FROM FLUX_MEASUREMENTS
             WHERE source_id = %(source_id)s
+            AND {CATALOG_OBSERVATIONS}
             AND frequency = %(frequency)s
             AND time >= %(start_time)s
             AND time < %(end_time)s
@@ -333,10 +340,10 @@ class PostgresLightcurveProvider(ProvidesLightcurves):
         """
         Get all frequencies for a given source.
         """
-        query = """
+        query = f"""
             SELECT DISTINCT frequency
             FROM flux_measurements
-            WHERE source_id = %(source_id)s
+            WHERE source_id = %(source_id)s AND {CATALOG_OBSERVATIONS}
         """
 
         with self.tracer.start_as_current_span(
@@ -353,10 +360,10 @@ class PostgresLightcurveProvider(ProvidesLightcurves):
         """
         Get all modules for a given source.
         """
-        query = """
+        query = f"""
             SELECT DISTINCT frequency, module
             FROM flux_measurements
-            WHERE source_id = %(source_id)s
+            WHERE source_id = %(source_id)s AND {CATALOG_OBSERVATIONS}
         """
 
         with self.tracer.start_as_current_span(

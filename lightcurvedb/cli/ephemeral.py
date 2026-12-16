@@ -46,7 +46,7 @@ def _get_container_for_backend(backend_type: str):
             password="password",
             dbname="lightcurvedb",
         )
-    elif backend_type == "parquet":
+    elif backend_type in ("parquet", "sqlite"):
         return None
     else:
         raise ValueError(f"Unknown backend: {backend_type}")
@@ -62,13 +62,14 @@ def core(
     unassigned_measurements: int = 30,
     unassigned_seed: int = 20260722,
 ):
-    from lightcurvedb.config import Settings
     from lightcurvedb.models.instrument import Instrument
     from lightcurvedb.simulation.fluxes import generate_fluxes_fixed_source
     from lightcurvedb.simulation.sources import create_fixed_sources
     from lightcurvedb.simulation.unassigned import create_unassigned_source_fixtures
 
     async def setup_and_simulate():
+        from lightcurvedb.config import Settings
+
         async with Settings().backend as backend:
             logger.info(f"Schema created for {backend_type}")
 
@@ -181,7 +182,7 @@ def main():
         "--backend",
         type=str,
         default="postgres",
-        choices=["postgres", "timescale", "parquet"],
+        choices=["postgres", "timescale", "parquet", "sqlite"],
         help="Backend type to use",
     )
     parser.add_argument(

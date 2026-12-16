@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import Field as PydanticField
 
+from .flags import PhotometryAssignment
 from .flux import FluxMeasurement, MeasurementMetadata
 
 
@@ -24,4 +25,5 @@ class UnassignedFluxMeasurement(FluxMeasurement):
     """
 
     source_id: UUID
+    assignment: int = PhotometryAssignment.UNASSIGNED
     extra: UnassignedMeasurementMetadata | None = PydanticField(default=None)

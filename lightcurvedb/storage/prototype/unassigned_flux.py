@@ -23,14 +23,12 @@ class ProvidesUnassignedFluxMeasurementStorage(Protocol):
         ...
 
     async def get_for_source(self, source_id: UUID) -> list[UnassignedFluxMeasurement]:
-        """
-        Retrieve all unassigned flux measurements for a source.
-        """
+        """Read the candidate's detections by their review ID, including promoted flux."""
         ...
 
     async def move_to_source(self, *, source_id: UUID, target_source_id: UUID) -> None:
         """
-        Move every measurement from one unassigned source to another.
+        Move pending measurements and their cutouts to another candidate.
         """
         ...
 

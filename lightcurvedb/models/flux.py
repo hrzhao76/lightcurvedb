@@ -11,13 +11,13 @@ from pydantic import Field as PydanticField
 from .flags import MeasurementFlags
 
 
-class MeasurementMetadata(BaseModel):
+class MeasurementMetadata(BaseModel, extra="allow"):
     """
     Additional metadata about flux measurements stored as a JSONB
     column.
     """
 
-    flags: list[str] = PydanticField(default=[])
+    flags: list[str] | None = PydanticField(default_factory=list)
 
 
 class FluxMeasurementFields(BaseModel):

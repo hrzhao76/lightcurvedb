@@ -5,6 +5,7 @@ TimescaleDB implementation of FluxMeasurementStorage protocol.
 import json
 from uuid import UUID
 
+from lightcurvedb.models.flags import PhotometryAssignment
 from lightcurvedb.models.flux import FluxMeasurement
 from lightcurvedb.storage.postgres.flux import PostgresFluxMeasurementStorage
 from lightcurvedb.storage.timescale.schema import FLUX_INDEXES, FLUX_MEASUREMENTS_TABLE
@@ -16,36 +17,42 @@ class TimescaleFluxMeasurementStorage(PostgresFluxMeasurementStorage):
     """
 
     async def setup(self) -> None:
-        async with self.cursor() as cur:
-            await cur.execute(FLUX_MEASUREMENTS_TABLE)
-            await cur.execute(FLUX_INDEXES)
+        await self.setup_schema(FLUX_MEASUREMENTS_TABLE, FLUX_INDEXES)
 
     async def create(self, measurement: FluxMeasurement) -> UUID:
         """
-        Insert or update a measurement, preserving its existing ID on conflict.
+        Insert a detection or upsert forced photometry under its existing exposure ID.
         """
-        query = """
+        conflict = "ON CONFLICT (measurement_id, time) DO NOTHING"
+        if measurement.assignment == PhotometryAssignment.FORCED:
+            conflict = f"""
+                ON CONFLICT (time, frequency, module, source_id)
+                    WHERE assignment = {PhotometryAssignment.FORCED} DO UPDATE
+                SET ra = EXCLUDED.ra,
+                    dec = EXCLUDED.dec,
+                    ra_uncertainty = EXCLUDED.ra_uncertainty,
+                    dec_uncertainty = EXCLUDED.dec_uncertainty,
+                    flux = EXCLUDED.flux,
+                    flux_err = EXCLUDED.flux_err,
+                    extra = EXCLUDED.extra,
+                    flags = EXCLUDED.flags,
+                    flag_overrides = EXCLUDED.flag_overrides
+            """
+
+        query = f"""
             INSERT INTO flux_measurements (
                 measurement_id, frequency, module, source_id, time, ra, dec,
                 ra_uncertainty, dec_uncertainty,
-                flux, flux_err, extra, flags, flag_overrides
+                flux, flux_err, extra, flags, flag_overrides, assignment
             )
             VALUES (
                 %(measurement_id)s, %(frequency)s, %(module)s, %(source_id)s, %(time)s,
                 %(ra)s, %(dec)s, %(ra_uncertainty)s, %(dec_uncertainty)s,
-                %(flux)s, %(flux_err)s, %(extra)s, %(flags)s, %(flag_overrides)s
+                %(flux)s, %(flux_err)s, %(extra)s, %(flags)s, %(flag_overrides)s,
+                %(assignment)s
             )
-            ON CONFLICT (time, frequency, module, source_id) DO UPDATE
-            SET ra = EXCLUDED.ra,
-                dec = EXCLUDED.dec,
-                ra_uncertainty = EXCLUDED.ra_uncertainty,
-                dec_uncertainty = EXCLUDED.dec_uncertainty,
-                flux = EXCLUDED.flux,
-                flux_err = EXCLUDED.flux_err,
-                extra = EXCLUDED.extra,
-                flags = EXCLUDED.flags,
-                flag_overrides = EXCLUDED.flag_overrides
-            RETURNING measurement_id 
+            {conflict}
+            RETURNING measurement_id
         """
 
         with self.tracer.start_as_current_span("create_flux_measurement") as span:
@@ -60,5 +67,8 @@ class TimescaleFluxMeasurementStorage(PostgresFluxMeasurementStorage):
                 await cur.execute(query, params)
                 row = await cur.fetchone()
                 if row is None:
-                    raise ValueError("INSERT RETURNING measurement_id returned no row")
+                    raise ValueError(
+                        f"Detection {measurement.measurement_id} already exists "
+                        f"at {measurement.time}"
+                    )
                 return row[0]

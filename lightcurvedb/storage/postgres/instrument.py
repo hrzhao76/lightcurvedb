@@ -19,8 +19,7 @@ class PostgresInstrumentStorage(ProvidesInstrumentStorage, PostgresPoolUser):
     """
 
     async def setup(self) -> None:
-        async with self.cursor() as cur:
-            await cur.execute(INSTRUMENTS_TABLE)
+        await self.setup_schema(INSTRUMENTS_TABLE)
 
     async def create(self, instrument: Instrument) -> str:
         """
@@ -131,14 +130,7 @@ class PostgresInstrumentStorage(ProvidesInstrumentStorage, PostgresPoolUser):
             span.set_attribute("instrument.frequency", frequency)
             span.set_attribute("instrument.module", module)
 
-            try:
-                await self.get(frequency, module)
-            except Exception:
-                from lightcurvedb.models.exceptions import InstrumentNotFoundException
-
-                raise InstrumentNotFoundException(
-                    f"Instrument with frequency {frequency} and module {module} not found"
-                )
+            await self.get(frequency, module)
 
             query = "DELETE FROM instruments WHERE frequency = %(frequency)s AND module = %(module)s"
 

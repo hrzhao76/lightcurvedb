@@ -1,11 +1,18 @@
-FLUX_MEASUREMENTS_TABLE = """
+from lightcurvedb.models.flags import PhotometryAssignment
+from lightcurvedb.storage.postgres.schema import (
+    CATALOG_OBSERVATIONS,
+    OBSERVATION_ASSIGNMENT,
+)
+
+FLUX_MEASUREMENTS_TABLE = f"""
 CREATE TABLE IF NOT EXISTS flux_measurements (
     measurement_id UUID DEFAULT gen_random_uuid(),
 
     frequency INTEGER NOT NULL,
     module TEXT NOT NULL,
 
-    source_id UUID REFERENCES sources(source_id),
+    source_id UUID NOT NULL REFERENCES sources(source_id),
+    {OBSERVATION_ASSIGNMENT},
     time TIMESTAMPTZ NOT NULL,
 
     ra REAL NOT NULL CHECK (ra >= -180 AND ra <= 180),
@@ -15,13 +22,11 @@ CREATE TABLE IF NOT EXISTS flux_measurements (
     
     flux REAL NOT NULL,
     flux_err REAL,
-    flags BIGINT NOT NULL DEFAULT 0 CHECK (flags BETWEEN 0 AND 4294967295),
-    flag_overrides BIGINT NOT NULL DEFAULT 0 CHECK (flag_overrides BETWEEN 0 AND 4294967295),
+    flags BIGINT NOT NULL DEFAULT 0,
+    flag_overrides BIGINT NOT NULL DEFAULT 0,
     extra JSONB,
 
-    FOREIGN KEY (frequency, module) REFERENCES instruments(frequency, module),
-
-    PRIMARY KEY (time, source_id, frequency, module)
+    FOREIGN KEY (frequency, module) REFERENCES instruments(frequency, module)
 ) with (
   timescaledb.hypertable,  
   timescaledb.compress = 'true',  
@@ -30,58 +35,25 @@ CREATE TABLE IF NOT EXISTS flux_measurements (
 );
 """
 
-FLUX_INDEXES = """
+FLUX_INDEXES = f"""
+-- Forced photometry has one measurement per source and exposure. Detections have individual IDs.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_flux_exposure
+    ON flux_measurements (time, source_id, frequency, module)
+    WHERE assignment = {PhotometryAssignment.FORCED};
+
 CREATE INDEX IF NOT EXISTS idx_flux_measurements_time_source_id
     ON flux_measurements (source_id, time DESC);
 
-CREATE INDEX IF NOT EXISTS idx_flux_measurements_measurement_id
-    ON flux_measurements (measurement_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_flux_measurements_measurement_id
+    ON flux_measurements (measurement_id, time);
 """
 
-UNASSIGNED_FLUX_MEASUREMENTS_TABLE = """
-CREATE TABLE IF NOT EXISTS unassigned_flux_measurements (
-    measurement_id UUID NOT NULL DEFAULT gen_random_uuid(),
-
-    frequency INTEGER NOT NULL,
-    module TEXT NOT NULL,
-
-    source_id UUID NOT NULL REFERENCES unassigned_sources(source_id),
-    time TIMESTAMPTZ NOT NULL,
-
-    ra REAL NOT NULL CHECK (ra >= -180 AND ra <= 180),
-    dec REAL NOT NULL CHECK (dec >= -90 AND dec <= 90),
-    ra_uncertainty REAL,
-    dec_uncertainty REAL,
-
-    flux REAL NOT NULL,
-    flux_err REAL,
-    flags BIGINT NOT NULL DEFAULT 0 CHECK (flags BETWEEN 0 AND 4294967295),
-    flag_overrides BIGINT NOT NULL DEFAULT 0 CHECK (flag_overrides BETWEEN 0 AND 4294967295),
-    extra JSONB,
-
-    FOREIGN KEY (frequency, module) REFERENCES instruments(frequency, module),
-    PRIMARY KEY (time, source_id, frequency, module)
-) with (
-  timescaledb.hypertable,
-  timescaledb.compress = 'true',
-  timescaledb.compress_segmentby = 'source_id',
-  timescaledb.compress_orderby = 'time DESC'
-);
-"""
-
-UNASSIGNED_FLUX_INDEXES = """
-CREATE INDEX IF NOT EXISTS idx_unassigned_flux_measurements_time_source_id
-    ON unassigned_flux_measurements (time DESC, source_id);
-
-CREATE INDEX IF NOT EXISTS idx_unassigned_flux_measurements_measurement_id
-    ON unassigned_flux_measurements (measurement_id);
-"""
-
-CUTOUT_SCHEMA = """
+CUTOUT_SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS cutouts (
     measurement_id UUID PRIMARY KEY,
 
     source_id UUID REFERENCES sources(source_id),
+    {OBSERVATION_ASSIGNMENT},
 
     frequency INTEGER NOT NULL,
     module TEXT NOT NULL,
@@ -89,8 +61,8 @@ CREATE TABLE IF NOT EXISTS cutouts (
     data real[][] NOT NULL,
     time TIMESTAMPTZ NOT NULL,
     units TEXT NOT NULL,
-    flags BIGINT NOT NULL DEFAULT 0 CHECK (flags BETWEEN 0 AND 4294967295),
-    flag_overrides BIGINT NOT NULL DEFAULT 0 CHECK (flag_overrides BETWEEN 0 AND 4294967295),
+    flags BIGINT NOT NULL DEFAULT 0,
+    flag_overrides BIGINT NOT NULL DEFAULT 0,
 
     FOREIGN KEY (frequency, module) REFERENCES instruments(frequency, module)
 )
@@ -99,6 +71,8 @@ CREATE TABLE IF NOT EXISTS cutouts (
 CUTOUT_INDEXES = """
 CREATE INDEX IF NOT EXISTS idx_cutouts_measurement_id
     ON cutouts (measurement_id);
+
+CREATE INDEX IF NOT EXISTS idx_cutouts_source ON cutouts (source_id);
 """
 
 # ---------------------------------------------------------------------------
@@ -108,7 +82,7 @@ CREATE INDEX IF NOT EXISTS idx_cutouts_measurement_id
 # on-the-fly in get_binned_*() queries.
 # ---------------------------------------------------------------------------
 
-CONTINUOUS_AGGREGATE_DAILY = """
+CONTINUOUS_AGGREGATE_DAILY = f"""
 CREATE MATERIALIZED VIEW IF NOT EXISTS flux_daily
 WITH (timescaledb.continuous, timescaledb.materialized_only = false) AS
 SELECT
@@ -126,12 +100,12 @@ SELECT
         ELSE NULL
     END AS avg_flux_err
 FROM flux_measurements
-WHERE (flags & ~flag_overrides) = 0
+WHERE {CATALOG_OBSERVATIONS} AND (flags & ~flag_overrides) = 0
 GROUP BY bucket, source_id, frequency, module
 WITH NO DATA;
 """
 
-CONTINUOUS_AGGREGATE_WEEKLY = """
+CONTINUOUS_AGGREGATE_WEEKLY = f"""
 CREATE MATERIALIZED VIEW IF NOT EXISTS flux_weekly
 WITH (timescaledb.continuous, timescaledb.materialized_only = false) AS
 SELECT
@@ -149,12 +123,12 @@ SELECT
         ELSE NULL
     END AS avg_flux_err
 FROM flux_measurements
-WHERE (flags & ~flag_overrides) = 0
+WHERE {CATALOG_OBSERVATIONS} AND (flags & ~flag_overrides) = 0
 GROUP BY bucket, source_id, frequency, module
 WITH NO DATA;
 """
 
-CONTINUOUS_AGGREGATE_MONTHLY = """
+CONTINUOUS_AGGREGATE_MONTHLY = f"""
 CREATE MATERIALIZED VIEW IF NOT EXISTS flux_monthly
 WITH (timescaledb.continuous, timescaledb.materialized_only = false) AS
 SELECT
@@ -173,7 +147,7 @@ SELECT
     END AS avg_flux_err,
     percentile_cont(0.5) WITHIN GROUP (ORDER BY flux) AS median_flux
 FROM flux_measurements
-WHERE (flags & ~flag_overrides) = 0
+WHERE {CATALOG_OBSERVATIONS} AND (flags & ~flag_overrides) = 0
 GROUP BY bucket, source_id, frequency, module
 WITH NO DATA;
 """

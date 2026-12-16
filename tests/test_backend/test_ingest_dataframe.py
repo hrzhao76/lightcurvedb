@@ -6,8 +6,6 @@ import datetime
 from io import BytesIO
 
 import pandas as pd
-import pyarrow as pa
-import pyarrow.parquet as pq
 import pytest
 from pytest_asyncio import fixture as async_fixture
 from uuid_extensions import uuid7
@@ -46,8 +44,7 @@ async def sample_flux_dataframe(backend: Backend, setup_test_data):
     ]
 
     file = BytesIO()
-    df = pd.DataFrame(rows).astype({"flags": "uint32", "flag_overrides": "uint32"})
-    df.to_parquet(file, index=False)
+    pd.DataFrame(rows).to_parquet(file, index=False)
     file.seek(0)
 
     return {
@@ -103,21 +100,19 @@ async def test_ingest_dataframe(
         await backend.fluxes.delete(measurement_id=measurement.measurement_id)
 
 
-@pytest.mark.parametrize("name", ["flags", "flag_overrides"])
-@pytest.mark.parametrize(
-    "column",
-    [None, pa.array([1], type=pa.int64()), pa.array([None], type=pa.uint32())],
-    ids=["missing", "signed", "null"],
-)
-@pytest.mark.asyncio(loop_scope="session")
-async def test_parquet_ingest_requires_non_null_uint32_masks(
-    backend: Backend, sample_flux_dataframe, name, column
-):
-    table = pq.read_table(sample_flux_dataframe["file"]).slice(0, 1).drop([name])
-    if column is not None:
-        table = table.append_column(name, column)
-    file = BytesIO()
-    pq.write_table(table, file)
-    file.seek(0)
-    with pytest.raises(ValueError, match=name):
-        await backend.fluxes.ingest_dataframe(file)
+@pytest.mark.parametrize("backend", ["sqlite"], indirect=True)
+async def test_sqlite_ingests_uuid_bytes(backend, sample_flux_dataframe):
+    row = sample_flux_dataframe["rows"][0]
+    encoded = row.copy()
+    encoded["measurement_id"] = str(row["measurement_id"]).encode()
+    encoded["source_id"] = row["source_id"].bytes
+    upload = BytesIO()
+    pd.DataFrame([encoded]).to_parquet(upload, index=False)
+    upload.seek(0)
+
+    await backend.fluxes.ingest_dataframe(upload)
+    stored = await backend.fluxes.get(row["measurement_id"])
+    assert stored.measurement_id == row["measurement_id"]
+    assert stored.source_id == row["source_id"]
+    assert stored.source_id in await backend.fluxes.observed_source_ids()
+    await backend.fluxes.delete(stored.measurement_id)

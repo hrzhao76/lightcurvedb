@@ -7,6 +7,7 @@ from .exceptions import (
     UnassignedFluxMeasurementNotFoundException,
     UnassignedSourceNotFoundException,
 )
+from .flags import PhotometryAssignment
 from .flux import FluxMeasurement, MeasurementMetadata
 from .instrument import Instrument
 from .review import (
@@ -29,6 +30,7 @@ __all__ = [
     "Cutout",
     "FluxMeasurement",
     "MeasurementMetadata",
+    "PhotometryAssignment",
     "Source",
     "SourceMetadata",
     "SourceNotFoundException",

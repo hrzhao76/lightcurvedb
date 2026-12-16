@@ -23,7 +23,7 @@ class UnassignedSourceMetadata(BaseModel):
 
 class UnassignedSource(BaseModel):
     """
-    A source which has not yet been registered in the source catalog.
+    The review record for a source, including its history after a decision.
     """
 
     source_id: UUID

@@ -10,7 +10,11 @@ from psycopg_pool import AsyncConnectionPool
 
 from lightcurvedb.config import Settings
 from lightcurvedb.storage.postgres.instrument import PostgresInstrumentStorage
+from lightcurvedb.storage.postgres.maps import PostgresMapStorage
 from lightcurvedb.storage.postgres.source import PostgresSourceStorage
+from lightcurvedb.storage.postgres.unassigned_flux import (
+    PostgresUnassignedFluxMeasurementStorage,
+)
 from lightcurvedb.storage.postgres.unassigned_source import (
     PostgresUnassignedSourceStorage,
 )
@@ -19,20 +23,17 @@ from lightcurvedb.storage.timescale.analysis import TimescaleAnalysisProvider
 from lightcurvedb.storage.timescale.cutout import TimescaleCutoutStorage
 from lightcurvedb.storage.timescale.flux import TimescaleFluxMeasurementStorage
 from lightcurvedb.storage.timescale.lightcurves import TimescaleLightcurveProvider
-from lightcurvedb.storage.timescale.unassigned_flux import (
-    TimescaleUnassignedFluxMeasurementStorage,
-)
 
 
-async def generate_timescale_backend(pool: AsyncConnectionPool) -> Backend:
+async def generate_timescale_backend(
+    pool: AsyncConnectionPool, *, initialize: bool = True
+) -> Backend:
     tracer = trace.get_tracer("lightcurvedb-timescale-backend")
     meter = metrics.get_meter("lightcurvedb-timescale-backend")
 
     fluxes = TimescaleFluxMeasurementStorage(pool, tracer=tracer, meter=meter)
     sources = PostgresSourceStorage(pool, tracer=tracer, meter=meter)
-    unassigned_fluxes = TimescaleUnassignedFluxMeasurementStorage(
-        pool, tracer=tracer, meter=meter
-    )
+    unassigned_fluxes = PostgresUnassignedFluxMeasurementStorage(fluxes)
     lightcurves = TimescaleLightcurveProvider(
         flux_storage=fluxes, tracer=tracer, meter=meter
     )
@@ -45,6 +46,7 @@ async def generate_timescale_backend(pool: AsyncConnectionPool) -> Backend:
 
     backend = Backend(
         sources=sources,
+        maps=PostgresMapStorage(pool, tracer=tracer, meter=meter),
         instruments=PostgresInstrumentStorage(pool, tracer=tracer, meter=meter),
         fluxes=fluxes,
         cutouts=TimescaleCutoutStorage(pool, tracer=tracer, meter=meter),
@@ -52,20 +54,22 @@ async def generate_timescale_backend(pool: AsyncConnectionPool) -> Backend:
         analysis=analysis,
         unassigned_sources=PostgresUnassignedSourceStorage(
             pool,
-            sources=sources,
             tracer=tracer,
             meter=meter,
         ),
         unassigned_fluxes=unassigned_fluxes,
     )
 
-    await backend.setup()
+    if initialize:
+        await backend.setup()
 
     return backend
 
 
 @asynccontextmanager
-async def timescale_backend(settings: Settings) -> AsyncIterator[Backend]:
+async def timescale_backend(
+    settings: Settings, *, initialize: bool = True, conninfo: str | None = None
+) -> AsyncIterator[Backend]:
     """
     Get a TimescaleDB storage backend.
     """
@@ -76,7 +80,7 @@ async def timescale_backend(settings: Settings) -> AsyncIterator[Backend]:
     except ImportError:
         pass
 
-    async with AsyncConnectionPool(conninfo=settings.database_url) as pool:
-        backend = await generate_timescale_backend(pool)
+    async with AsyncConnectionPool(conninfo=conninfo or settings.database_url) as pool:
+        backend = await generate_timescale_backend(pool, initialize=initialize)
 
         yield backend

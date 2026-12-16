@@ -37,6 +37,7 @@ class FrequencyLightcurve(UnbinnedMeasurements):
             extra=self.extra[index],
             flags=self.flags[index],
             flag_overrides=self.flag_overrides[index],
+            assignment=self.assignment[index],
             ra_uncertainty=None,
             dec_uncertainty=None,
         )

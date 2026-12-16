@@ -4,7 +4,6 @@ Provider for lightcurves from pandas data stores.
 
 from __future__ import annotations
 
-import asyncio
 import datetime
 from typing import Literal, overload
 from uuid import UUID
@@ -21,16 +20,17 @@ from lightcurvedb.models.lightcurves import (
     SourceLightcurveFrequency,
     SourceLightcurveInstrument,
 )
-from lightcurvedb.storage.parquet.flux import PandasFluxMeasurementStorage
+from lightcurvedb.storage.parquet.flux import measurements_frame
+from lightcurvedb.storage.prototype.flux import ProvidesFluxMeasurementStorage
 from lightcurvedb.storage.prototype.lightcurves import ProvidesLightcurves
 
 
 class PandasLightcurves(ProvidesLightcurves):
     """
-    Provides lightcurves from a PostgreSQL data store.
+    Provides lightcurves from indexed observation dataframes.
     """
 
-    def __init__(self, flux_storage: PandasFluxMeasurementStorage):
+    def __init__(self, flux_storage: ProvidesFluxMeasurementStorage):
         self.flux_storage = flux_storage
 
     async def setup(self) -> None:
@@ -92,15 +92,20 @@ class PandasLightcurves(ProvidesLightcurves):
         """
         Get a lightcurve for a specific source, module, and frequency.
         """
-        table = await self.flux_storage._read_file(source_id)
+        rows = await self.flux_storage.get_all_for_source(source_id)
+        return self.instrument_lightcurve(
+            measurements_frame(rows), source_id, module, frequency, limit
+        )
 
-        if table is None:
-            return InstrumentLightcurve(
-                module=module,
-                frequency=frequency,
-                source_id=source_id,
-            )
-
+    def instrument_lightcurve(
+        self,
+        table: pd.DataFrame,
+        source_id: UUID,
+        module: str,
+        frequency: int,
+        limit: int,
+    ) -> InstrumentLightcurve:
+        """Build an unbinned curve from the observations for one source."""
         filtered = table[
             (table["module"] == module) & (table["frequency"] == frequency)
         ].sort_values("time")
@@ -121,22 +126,24 @@ class PandasLightcurves(ProvidesLightcurves):
             extra=filtered.extra,
             flags=filtered["flags"].tolist(),
             flag_overrides=filtered["flag_overrides"].tolist(),
+            assignment=filtered["assignment"].tolist(),
         )
 
     async def get_frequency_lightcurve(
         self, source_id: UUID, frequency: int, limit: int = 1000000
     ) -> FrequencyLightcurve:
         """
-        Get a lightcurve for a specific source andd frequency, for all modules.
+        Get a lightcurve for a specific source and frequency, for all modules.
         """
-        table = await self.flux_storage._read_file(source_id)
+        rows = await self.flux_storage.get_all_for_source(source_id)
+        return self.frequency_lightcurve(
+            measurements_frame(rows), source_id, frequency, limit
+        )
 
-        if table is None:
-            return FrequencyLightcurve(
-                frequency=frequency,
-                source_id=source_id,
-            )
-
+    def frequency_lightcurve(
+        self, table: pd.DataFrame, source_id: UUID, frequency: int, limit: int
+    ) -> FrequencyLightcurve:
+        """Build an unbinned frequency curve across the source's modules."""
         filtered = table[table["frequency"] == frequency].sort_values("time")
 
         if limit is not None:
@@ -161,6 +168,7 @@ class PandasLightcurves(ProvidesLightcurves):
             extra=filtered.extra,
             flags=filtered["flags"].tolist(),
             flag_overrides=filtered["flag_overrides"].tolist(),
+            assignment=filtered["assignment"].tolist(),
         )
 
     async def get_binned_instrument_lightcurve(
@@ -176,23 +184,35 @@ class PandasLightcurves(ProvidesLightcurves):
         """
         Get a binned lightcurve for a specific source, module, and frequency.
         """
-        table = await self.flux_storage._read_file(source_id)
+        rows = await self.flux_storage.get_all_for_source(source_id)
+        return self.binned_instrument_lightcurve(
+            measurements_frame(rows),
+            source_id,
+            module,
+            frequency,
+            binning_strategy,
+            start_time,
+            end_time,
+            limit,
+        )
 
-        if table is None:
-            return BinnedInstrumentLightcurve(
-                source_id=source_id,
-                module=module,
-                frequency=frequency,
-                binning_strategy=binning_strategy,
-                start_time=start_time,
-                end_time=end_time,
-            )
-
+    def binned_instrument_lightcurve(
+        self,
+        table: pd.DataFrame,
+        source_id: UUID,
+        module: str,
+        frequency: int,
+        binning_strategy: Literal["1 day", "7 days", "30 days"],
+        start_time: datetime.datetime,
+        end_time: datetime.datetime,
+        limit: int,
+    ) -> BinnedInstrumentLightcurve:
+        """Bin observations for a single module and frequency over the requested window."""
         subset = table[
             (table["module"] == module)
             & (table["frequency"] == frequency)
-            & (table["time"] >= start_time)
-            & (table["time"] < end_time)
+            & (table["time"] >= pd.to_datetime(start_time, utc=True))
+            & (table["time"] < pd.to_datetime(end_time, utc=True))
         ]
 
         if subset.empty:
@@ -256,21 +276,32 @@ class PandasLightcurves(ProvidesLightcurves):
         """
         Get a binned lightcurve for a specific source and frequency, for all modules.
         """
-        table = await self.flux_storage._read_file(source_id)
+        rows = await self.flux_storage.get_all_for_source(source_id)
+        return self.binned_frequency_lightcurve(
+            measurements_frame(rows),
+            source_id,
+            frequency,
+            binning_strategy,
+            start_time,
+            end_time,
+            limit,
+        )
 
-        if table is None:
-            return BinnedFrequencyLightcurve(
-                source_id=source_id,
-                frequency=frequency,
-                binning_strategy=binning_strategy,
-                start_time=start_time,
-                end_time=end_time,
-            )
-
+    def binned_frequency_lightcurve(
+        self,
+        table: pd.DataFrame,
+        source_id: UUID,
+        frequency: int,
+        binning_strategy: Literal["1 day", "7 days", "30 days"],
+        start_time: datetime.datetime,
+        end_time: datetime.datetime,
+        limit: int,
+    ) -> BinnedFrequencyLightcurve:
+        """Bin observations across modules for one frequency and time window."""
         subset = table[
             (table["frequency"] == frequency)
-            & (table["time"] >= start_time)
-            & (table["time"] < end_time)
+            & (table["time"] >= pd.to_datetime(start_time, utc=True))
+            & (table["time"] < pd.to_datetime(end_time, utc=True))
         ]
 
         if subset.empty:
@@ -328,12 +359,8 @@ class PandasLightcurves(ProvidesLightcurves):
         """
         Get all frequencies for a given source.
         """
-        table = await self.flux_storage._read_file(source_id)
-
-        if table is None:
-            return []
-
-        return sorted(table["frequency"].dropna().unique().tolist())
+        rows = await self.flux_storage.get_all_for_source(source_id)
+        return sorted({row.frequency for row in rows})
 
     async def get_module_frequency_pairs_for_source(
         self, source_id: UUID
@@ -341,17 +368,14 @@ class PandasLightcurves(ProvidesLightcurves):
         """
         Get all modules for a given source.
         """
-        table = await self.flux_storage._read_file(source_id)
+        rows = await self.flux_storage.get_all_for_source(source_id)
+        return self.module_frequency_pairs(measurements_frame(rows))
 
-        if table is None:
+    @staticmethod
+    def module_frequency_pairs(table: pd.DataFrame) -> list[tuple[str, int]]:
+        """List module and frequency pairs in order of increasing observation count."""
+        if table.empty:
             return []
-
-        pairs = (
-            table[["module", "frequency"]]
-            .dropna()
-            .drop_duplicates()
-            .itertuples(index=False, name=None)
-        )
 
         pairs = (
             table[["module", "frequency"]]
@@ -386,37 +410,31 @@ class PandasLightcurves(ProvidesLightcurves):
         """
         Get a lightcurve for a specific source, with the given strategy and binning.
         """
+        rows = await self.flux_storage.get_all_for_source(source_id)
+        table = measurements_frame(rows)
         if selection_strategy == "frequency":
-            frequencies = await self.get_frequencies_for_source(source_id)
-            lightcurves = await asyncio.gather(
-                *[
-                    self.get_frequency_lightcurve(source_id, frequency, limit=limit)
-                    for frequency in frequencies
-                ]
-            )
             return SourceLightcurveFrequency(
                 source_id=source_id,
                 selection_strategy="frequency",
                 binning_strategy="none",
-                lightcurves={x.frequency: x for x in lightcurves},
+                lightcurves={
+                    frequency: self.frequency_lightcurve(
+                        table, source_id, frequency, limit
+                    )
+                    for frequency in sorted({row.frequency for row in rows})
+                },
             )
         if selection_strategy == "instrument":
-            module_frequency_pairs = await self.get_module_frequency_pairs_for_source(
-                source_id
-            )
-            lightcurves = await asyncio.gather(
-                *[
-                    self.get_instrument_lightcurve(
-                        source_id, module, frequency, limit=limit
-                    )
-                    for module, frequency in module_frequency_pairs
-                ]
-            )
             return SourceLightcurveInstrument(
                 source_id=source_id,
                 selection_strategy="instrument",
                 binning_strategy="none",
-                lightcurves={f"{x.module} {x.frequency}": x for x in lightcurves},
+                lightcurves={
+                    f"{module} {frequency}": self.instrument_lightcurve(
+                        table, source_id, module, frequency, limit
+                    )
+                    for module, frequency in self.module_frequency_pairs(table)
+                },
             )
 
         raise ValueError(f"Invalid strategy: {selection_strategy}")
@@ -455,54 +473,48 @@ class PandasLightcurves(ProvidesLightcurves):
         """
         Get a binned lightcurve for a specific source, with the given strategy and binning.
         """
+        rows = await self.flux_storage.get_all_for_source(source_id)
+        table = measurements_frame(rows)
         if selection_strategy == "frequency":
-            frequencies = await self.get_frequencies_for_source(source_id)
-            lightcurves = await asyncio.gather(
-                *[
-                    self.get_binned_frequency_lightcurve(
-                        source_id,
-                        frequency,
-                        binning_strategy,
-                        start_time,
-                        end_time,
-                        limit=limit,
-                    )
-                    for frequency in frequencies
-                ]
-            )
             return SourceLightcurveBinnedFrequency(
                 source_id=source_id,
                 selection_strategy="frequency",
                 binning_strategy=binning_strategy,
                 start_time=start_time,
                 end_time=end_time,
-                lightcurves={x.frequency: x for x in lightcurves},
-            )
-        if selection_strategy == "instrument":
-            module_frequency_pairs = await self.get_module_frequency_pairs_for_source(
-                source_id
-            )
-            lightcurves = await asyncio.gather(
-                *[
-                    self.get_binned_instrument_lightcurve(
+                lightcurves={
+                    frequency: self.binned_frequency_lightcurve(
+                        table,
                         source_id,
-                        module,
                         frequency,
                         binning_strategy,
                         start_time,
                         end_time,
-                        limit=limit,
+                        limit,
                     )
-                    for module, frequency in module_frequency_pairs
-                ]
+                    for frequency in sorted({row.frequency for row in rows})
+                },
             )
+        if selection_strategy == "instrument":
             return SourceLightcurveBinnedInstrument(
                 source_id=source_id,
                 selection_strategy="instrument",
                 binning_strategy=binning_strategy,
                 start_time=start_time,
                 end_time=end_time,
-                lightcurves={f"{x.module} {x.frequency}": x for x in lightcurves},
+                lightcurves={
+                    f"{module} {frequency}": self.binned_instrument_lightcurve(
+                        table,
+                        source_id,
+                        module,
+                        frequency,
+                        binning_strategy,
+                        start_time,
+                        end_time,
+                        limit,
+                    )
+                    for module, frequency in self.module_frequency_pairs(table)
+                },
             )
 
         raise ValueError(f"Invalid strategy: {selection_strategy}")

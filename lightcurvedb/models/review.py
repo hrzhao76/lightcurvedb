@@ -60,12 +60,11 @@ class CandidateDecisionCommand(BaseModel):
 
 class CandidateReviewDecision(BaseModel):
     """
-    The completed terminal decision.
+    The completed decision for the original source.
     """
 
     source_id: UUID
     outcome: ReviewOutcome
-    canonical_source_id: UUID | None = None
 
 
 class CandidateMergeCommand(BaseModel):
@@ -89,20 +88,11 @@ class CandidateMerge(BaseModel):
     target_source_id: UUID
 
 
-def decision_metadata(
-    command: CandidateDecisionCommand, *, canonical_source_id: UUID | None
-) -> dict[str, Any]:
+def decision_metadata(command: CandidateDecisionCommand) -> dict[str, Any] | None:
     """
-    Serialize the accepted-decision context stored with an unassigned source.
+    Serialize the catalog evidence retained with an external match.
     """
-    metadata: dict[str, Any] = {}
+    if command.external_evidence is None:
+        return None
 
-    if canonical_source_id is not None:
-        metadata["canonical_source_id"] = str(canonical_source_id)
-
-    if command.external_evidence is not None:
-        metadata["external_evidence"] = command.external_evidence.model_dump(
-            mode="json"
-        )
-
-    return metadata
+    return {"external_evidence": command.external_evidence.model_dump(mode="json")}

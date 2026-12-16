@@ -8,10 +8,7 @@ from pytest_asyncio import fixture as async_fixture
 from testcontainers.postgres import PostgresContainer
 
 from lightcurvedb.config import Settings
-from lightcurvedb.storage.parquet.backend import pandas_backend
-from lightcurvedb.storage.postgres.backend import postgres_backend
 from lightcurvedb.storage.prototype.backend import Backend
-from lightcurvedb.storage.timescale.backend import timescale_backend
 
 
 @sync_fixture(scope="session")
@@ -42,40 +39,26 @@ def timescale_database():
         yield container
 
 
-@async_fixture(scope="session", params=["parquet", "postgres", "timescale"])
-async def backend(request, postgres_database, timescale_database, tmp_path_factory):
-    if request.param == "postgres":
-        async with postgres_backend(
-            settings=Settings(
-                postgres_host=postgres_database.get_container_host_ip(),
-                postgres_port=postgres_database.get_exposed_port(5432),
-                postgres_user="postgres",
-                postgres_password="password",
-                postgres_db="test_lightcurvedb",
-                backend_type="postgres",
-            )
-        ) as backend:
-            yield backend
-    elif request.param == "timescale":
-        async with timescale_backend(
-            settings=Settings(
-                postgres_host=timescale_database.get_container_host_ip(),
-                postgres_port=timescale_database.get_exposed_port(5432),
-                postgres_user="postgres",
-                postgres_password="password",
-                postgres_db="test_lightcurvedb",
-                backend_type="timescale",
-            )
-        ) as backend:
-            yield backend
-    elif request.param == "parquet":
-        async with pandas_backend(
-            settings=Settings(
-                parquet_base_path=tmp_path_factory.mktemp("pandas_test_data"),
-                backend_type="parquet",
-            )
-        ) as backend:
-            yield backend
+@async_fixture(scope="session", params=["parquet", "sqlite", "postgres", "timescale"])
+async def backend(request, tmp_path_factory):
+    engine = request.param
+    if engine in ("postgres", "timescale"):
+        database = request.getfixturevalue(f"{engine}_database")
+        settings = Settings(
+            backend_type=engine,
+            postgres_host=database.get_container_host_ip(),
+            postgres_port=database.get_exposed_port(5432),
+            postgres_db="test_lightcurvedb",
+        )
+    else:
+        directory = tmp_path_factory.mktemp(engine)
+        settings = Settings(
+            backend_type=engine,
+            parquet_base_path=directory,
+            sqlite_path=directory / "lightcurvedb.sqlite",
+        )
+    async with settings.backend as backend:
+        yield backend
 
 
 @async_fixture(scope="session", autouse=True)

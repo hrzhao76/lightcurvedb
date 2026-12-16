@@ -8,6 +8,7 @@ from lightcurvedb.storage.parquet.cutout import PandasCutoutStorage
 from lightcurvedb.storage.parquet.flux import PandasFluxMeasurementStorage
 from lightcurvedb.storage.parquet.instrument import PandasInstrumentStorage
 from lightcurvedb.storage.parquet.lightcurves import PandasLightcurves
+from lightcurvedb.storage.parquet.maps import PandasMapStorage
 from lightcurvedb.storage.parquet.source import PandasSourceStorage
 from lightcurvedb.storage.parquet.unassigned_flux import (
     PandasUnassignedFluxMeasurementStorage,
@@ -18,26 +19,27 @@ from lightcurvedb.storage.parquet.unassigned_source import (
 from lightcurvedb.storage.prototype.backend import Backend
 
 
-async def generate_pandas_backend(directory: Path) -> Backend:
+async def generate_pandas_backend(
+    directory: Path, *, initialize: bool = True
+) -> Backend:
     sources = PandasSourceStorage(directory / "sources.parquet")
     instruments = PandasInstrumentStorage(directory / "instruments.parquet")
+    maps = PandasMapStorage(directory / "depth_one_maps.parquet")
     fluxes = PandasFluxMeasurementStorage(directory / "fluxes.parquet")
     cutouts = PandasCutoutStorage(directory / "cutouts.parquet")
     lightcurves = PandasLightcurves(flux_storage=fluxes)
     analysis = PandasAnalysis(flux_storage=fluxes)
-    unassigned_fluxes = PandasUnassignedFluxMeasurementStorage(
-        directory / "unassigned_fluxes.parquet"
-    )
+    unassigned_fluxes = PandasUnassignedFluxMeasurementStorage(fluxes, cutouts)
     unassigned_sources = PandasUnassignedSourceStorage(
-        directory / "unassigned_sources.parquet",
-        sources=sources,
+        sources.path,
         fluxes=fluxes,
-        unassigned_fluxes=unassigned_fluxes,
+        cutouts=cutouts,
     )
 
     backend = Backend(
         sources=sources,
         instruments=instruments,
+        maps=maps,
         fluxes=fluxes,
         cutouts=cutouts,
         lightcurves=lightcurves,
@@ -46,15 +48,20 @@ async def generate_pandas_backend(directory: Path) -> Backend:
         unassigned_fluxes=unassigned_fluxes,
     )
 
-    await backend.setup()
+    if initialize:
+        await backend.setup()
 
     return backend
 
 
 @asynccontextmanager
-async def pandas_backend(settings: Settings) -> AsyncIterator[Backend]:
+async def pandas_backend(
+    settings: Settings, *, initialize: bool = True
+) -> AsyncIterator[Backend]:
     """
     Get a Pandas storage backend.
     """
-    backend = await generate_pandas_backend(directory=settings.parquet_base_path)
+    backend = await generate_pandas_backend(
+        directory=settings.parquet_base_path, initialize=initialize
+    )
     yield backend

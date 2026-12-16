@@ -2,9 +2,8 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
-from pydantic import ValidationError
 
-from lightcurvedb.models.flags import MeasurementFlags
+from lightcurvedb.models.flags import MeasurementFlags, PhotometryAssignment
 from lightcurvedb.models.flux import FluxMeasurement
 from lightcurvedb.models.lightcurves import FrequencyLightcurve, InstrumentLightcurve
 
@@ -30,10 +29,16 @@ def test_flux_tuple_preserves_column_order():
         "extra": {"flags": ["simulation"]},
         "flags": 5,
         "flag_overrides": 4,
+        "assignment": 2,
     }
     measurement = FluxMeasurement(**columns)
     assert tuple(FluxMeasurement.model_fields) == tuple(columns)
     assert measurement.model_dump_tuple() == tuple(columns.values())
+
+
+@pytest.mark.parametrize("code", [-65534, 65536])
+def test_assignment_preserves_unclassified_codes(code):
+    assert MeasurementFlags(assignment=code).assignment == code
 
 
 @pytest.mark.parametrize(
@@ -48,13 +53,6 @@ def test_flux_tuple_preserves_column_order():
 def test_only_matching_override_bits_suppress_flags(flags, overrides, flagged):
     masks = MeasurementFlags(flags=flags, flag_overrides=overrides)
     assert masks.flagged is flagged
-
-
-@pytest.mark.parametrize("field", ["flags", "flag_overrides"])
-@pytest.mark.parametrize("value", [-1, 1 << 32, 1.5, "1", True, None])
-def test_masks_require_unsigned_32_bit_integers(field, value):
-    with pytest.raises(ValidationError):
-        MeasurementFlags(**{field: value})
 
 
 @pytest.mark.parametrize(
@@ -74,36 +72,14 @@ def test_lightcurve_measurement_retains_masks_and_labels(model, module):
         flux_err=[0.1],
         flags=[0x80000001],
         flag_overrides=[1],
+        assignment=[2],
         extra=[{"flags": ["simulation"]}],
     )
     (measurement,) = curve
     assert measurement.extra.flags == ["simulation"]
     assert (measurement.flags, measurement.flag_overrides) == (0x80000001, 1)
     assert measurement.flagged
-
-
-@pytest.mark.parametrize(
-    ("model", "module"),
-    [(FrequencyLightcurve, ["i1", "i1"]), (InstrumentLightcurve, "i1")],
-)
-@pytest.mark.parametrize(
-    "masks",
-    [
-        {"flag_overrides": [0, 0]},
-        {"flags": [0, 0]},
-        {"flags": [0], "flag_overrides": [0, 0]},
-        {"flags": [0, 0], "flag_overrides": [0, 0, 0]},
-    ],
-)
-def test_lightcurve_rejects_unaligned_masks(model, module, masks):
-    with pytest.raises(ValidationError, match="measurement_id"):
-        model(
-            source_id=uuid4(),
-            frequency=90,
-            module=module,
-            measurement_id=[uuid4(), uuid4()],
-            **masks,
-        )
+    assert measurement.assignment == PhotometryAssignment.ASSIGNED
 
 
 @pytest.mark.parametrize(

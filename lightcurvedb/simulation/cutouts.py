@@ -59,4 +59,5 @@ def create_cutout(
         module=flux.module,
         frequency=flux.frequency,
         measurement_id=flux.measurement_id,
+        assignment=flux.assignment,
     )

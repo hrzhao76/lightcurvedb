@@ -31,16 +31,16 @@ class ProvidesCutoutStorage(Protocol):
         """
         ...
 
-    async def retrieve_cutouts_for_source(self, source_id: UUID) -> list[Cutout]:
-        """
-        Retrieve cutouts for a given source.
-        """
+    async def retrieve_cutouts_for_source(
+        self, source_id: UUID, *, unassigned: bool = False
+    ) -> list[Cutout]:
+        """Retrieve catalog cutouts, or the review history for a candidate ID."""
         ...
 
-    async def retrieve_cutout(self, source_id: UUID, measurement_id: UUID) -> Cutout:
-        """
-        Retrieve a cutout for a given source and band.
-        """
+    async def retrieve_cutout(
+        self, source_id: UUID, measurement_id: UUID, *, unassigned: bool = False
+    ) -> Cutout:
+        """Retrieve a cutout by measurement ID in its catalog or candidate history."""
         ...
 
     async def delete(self, measurement_id: UUID) -> None:
