@@ -1,0 +1,294 @@
+{
+  "kind": "write",
+  "scenario": "multi",
+  "scenarios": [
+    {
+      "name": "baseline",
+      "description": "Repo as it is now",
+      "setup_sql": [],
+      "analyze": false,
+      "settings": {},
+      "prepare_threshold": 5
+    },
+    {
+      "name": "idx_source_freq_time",
+      "description": "Proposed index from README",
+      "setup_sql": [
+        "CREATE INDEX idx_flux_source_freq_time ON flux_measurements (source_id, frequency, time)"
+      ],
+      "analyze": false,
+      "settings": {},
+      "prepare_threshold": 5
+    },
+    {
+      "name": "idx_source_module_freq_time",
+      "description": "Also put module in the index, so it is no longer a Filter",
+      "setup_sql": [
+        "CREATE INDEX idx_flux_source_module_freq_time ON flux_measurements (source_id, module, frequency, time)"
+      ],
+      "analyze": false,
+      "settings": {},
+      "prepare_threshold": 5
+    },
+    {
+      "name": "both_new_indexes",
+      "description": "One index per lightcurve function",
+      "setup_sql": [
+        "CREATE INDEX idx_flux_source_freq_time ON flux_measurements (source_id, frequency, time)",
+        "CREATE INDEX idx_flux_source_module_freq_time ON flux_measurements (source_id, module, frequency, time)"
+      ],
+      "analyze": false,
+      "settings": {},
+      "prepare_threshold": 5
+    },
+    {
+      "name": "ext_stats_module_freq",
+      "description": "Tell the planner that module and frequency are not independent",
+      "setup_sql": [
+        "CREATE STATISTICS flux_module_freq (ndistinct, dependencies, mcv) ON module, frequency FROM flux_measurements"
+      ],
+      "analyze": true,
+      "settings": {},
+      "prepare_threshold": 5
+    },
+    {
+      "name": "analyze_only",
+      "description": "Control for ext_stats_module_freq: re-ANALYZE alone, nothing else",
+      "setup_sql": [
+        "SELECT 'analyze only'"
+      ],
+      "analyze": true,
+      "settings": {},
+      "prepare_threshold": 5
+    }
+  ],
+  "n_object": 100,
+  "days": 20,
+  "mode": "json",
+  "meta": {
+    "started_at": "2026-12-16T06:43:19.269595+00:00",
+    "host": "local",
+    "python": "3.13.5",
+    "git_sha": "3086eef",
+    "image": null,
+    "node": null,
+    "data_fingerprint": "e8f7f8a9",
+    "machine": "arm64",
+    "cpus": 12
+  },
+  "server": {
+    "version": "PostgreSQL 18.7 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "settings": {
+      "default_statistics_target": "100",
+      "effective_cache_size": "524288",
+      "jit": "on",
+      "max_parallel_workers_per_gather": "2",
+      "plan_cache_mode": "auto",
+      "random_page_cost": "4",
+      "shared_buffers": "16384",
+      "work_mem": "4096"
+    }
+  },
+  "relation_sizes_after": {
+    "baseline": {
+      "flux_measurements": 134782976,
+      "flux_measurements_pkey": 39526400,
+      "idx_flux_source_id": 6619136,
+      "idx_flux_time": 9560064
+    },
+    "idx_source_freq_time": {
+      "flux_measurements": 134782976,
+      "flux_measurements_pkey": 39526400,
+      "idx_flux_source_freq_time": 21684224,
+      "idx_flux_source_id": 6619136,
+      "idx_flux_time": 9560064
+    },
+    "idx_source_module_freq_time": {
+      "flux_measurements": 134782976,
+      "flux_measurements_pkey": 39526400,
+      "idx_flux_source_id": 6619136,
+      "idx_flux_source_module_freq_time": 68853760,
+      "idx_flux_time": 9560064
+    },
+    "both_new_indexes": {
+      "flux_measurements": 134782976,
+      "flux_measurements_pkey": 39526400,
+      "idx_flux_source_freq_time": 21684224,
+      "idx_flux_source_id": 6619136,
+      "idx_flux_source_module_freq_time": 68853760,
+      "idx_flux_time": 9560064
+    },
+    "ext_stats_module_freq": {
+      "flux_measurements": 134782976,
+      "flux_measurements_pkey": 39526400,
+      "idx_flux_source_id": 6619136,
+      "idx_flux_time": 9560064
+    },
+    "analyze_only": {
+      "flux_measurements": 134782976,
+      "flux_measurements_pkey": 39526400,
+      "idx_flux_source_id": 6619136,
+      "idx_flux_time": 9560064
+    }
+  },
+  "summary": {
+    "baseline": {
+      "median_ms": 70.7802502438426,
+      "vs_first": 0.0
+    },
+    "idx_source_freq_time": {
+      "median_ms": 76.89697947353125,
+      "vs_first": 0.08641858722759688
+    },
+    "idx_source_module_freq_time": {
+      "median_ms": 87.39304170012474,
+      "vs_first": 0.23470941963400782
+    },
+    "both_new_indexes": {
+      "median_ms": 95.38377076387405,
+      "vs_first": 0.3476043166740823
+    },
+    "ext_stats_module_freq": {
+      "median_ms": 69.34431288391352,
+      "vs_first": -0.020287260287752407
+    },
+    "analyze_only": {
+      "median_ms": 69.37677087262273,
+      "vs_first": -0.01982868619967848
+    }
+  },
+  "ms": {
+    "baseline": [
+      75.21966565400362,
+      85.20954009145498,
+      70.57537510991096,
+      67.40758381783962,
+      88.1526255980134,
+      81.06495812535286,
+      73.0348750948906,
+      80.97916655242443,
+      73.55495914816856,
+      69.46675013750792,
+      70.98512537777424,
+      68.69062501937151,
+      76.23333390802145,
+      68.49745754152536,
+      59.84358303248882,
+      63.60045913606882,
+      67.50833243131638,
+      66.22270960360765,
+      74.9222906306386,
+      66.72083307057619
+    ],
+    "idx_source_freq_time": [
+      75.53916703909636,
+      78.92870809882879,
+      74.98391717672348,
+      75.06687473505735,
+      80.1375424489379,
+      100.20199976861477,
+      97.72916696965694,
+      78.67933250963688,
+      69.32758260518312,
+      72.16266728937626,
+      82.97075051814318,
+      74.62058309465647,
+      76.65062509477139,
+      75.2505837008357,
+      77.14333385229111,
+      75.55737439543009,
+      77.90716644376516,
+      78.31724919378757,
+      77.37716659903526,
+      72.86491710692644
+    ],
+    "idx_source_module_freq_time": [
+      162.14899998158216,
+      113.90324961394072,
+      91.11395757645369,
+      87.40783389657736,
+      87.91783265769482,
+      118.08816716074944,
+      91.01250022649765,
+      85.87775006890297,
+      86.66258305311203,
+      75.97333285957575,
+      87.37824950367212,
+      86.23133320361376,
+      84.06245801597834,
+      83.72483309358358,
+      91.1002904176712,
+      78.48150003701448,
+      103.11870835721493,
+      217.42404159158468,
+      82.05358311533928,
+      83.39045848697424
+    ],
+    "both_new_indexes": [
+      94.32733338326216,
+      111.45233269780874,
+      81.04566670954227,
+      98.52791577577591,
+      126.73541717231274,
+      105.03458231687546,
+      109.48070883750916,
+      94.29266769438982,
+      89.25520814955235,
+      106.8624584004283,
+      95.89741751551628,
+      95.43966688215733,
+      91.19816776365042,
+      95.32787464559078,
+      75.12595783919096,
+      91.25966671854258,
+      86.7269579321146,
+      256.87654223293066,
+      89.72883317619562,
+      108.0639585852623
+    ],
+    "ext_stats_module_freq": [
+      67.00708344578743,
+      72.51045852899551,
+      90.68837482482195,
+      61.993541195988655,
+      82.53875002264977,
+      82.56841637194157,
+      71.02295756340027,
+      66.05516746640205,
+      81.36562444269657,
+      62.29445803910494,
+      71.78741600364447,
+      66.27983320504427,
+      65.22404216229916,
+      66.86466746032238,
+      72.87945877760649,
+      70.49362547695637,
+      74.73816722631454,
+      67.60287471115589,
+      67.38720927387476,
+      68.19500029087067
+    ],
+    "analyze_only": [
+      72.00204208493233,
+      72.10354134440422,
+      105.38795776665211,
+      67.37566646188498,
+      66.14675000309944,
+      84.20775085687637,
+      72.1855005249381,
+      72.15441670268774,
+      69.40495874732733,
+      60.99341716617346,
+      64.58045728504658,
+      69.34858299791813,
+      67.4678748473525,
+      65.42079150676727,
+      63.08058276772499,
+      59.912292286753654,
+      62.82779201865196,
+      73.9452913403511,
+      78.91045790165663,
+      75.69866720587015
+    ]
+  }
+}

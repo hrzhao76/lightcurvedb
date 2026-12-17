@@ -1,6 +1,8 @@
 # PostgreSQL planner test
 
-This reproducer shows why lightcurve queries are about 10x slower on a 20x **smaller** PostgreSQL database. It fills and queries the database with the original `lightcurvedb` functions.
+This reproducer shows why lightcurve queries are about 10x slower on a 20x **smaller** PostgreSQL database, and compares possible fixes. It fills and queries the database with the original `lightcurvedb` functions.
+
+It runs on a laptop with Docker, or as a Kubernetes Job on NERSC Spin (see [Run on NERSC Spin](#run-on-nersc-spin)).
 
 ## Background
 
@@ -22,7 +24,8 @@ Both run a query of this form:
 
 ```sql
 WHERE source_id = ...
-  AND module = ...        -- only in get_instrument_lightcurve
+  AND assignment IN (0, 2, 4)   -- catalog observations
+  AND module = ...              -- only in get_instrument_lightcurve
   AND frequency = ...
 ORDER BY time
 LIMIT ...
@@ -38,15 +41,18 @@ measure()                                 <- this script: only times the call
 
 ## Results
 
-Median time per call, before and after the 11th call:
+`n_obj` = 100, PostgreSQL 18.7, current schema. Median time per call, before and after the 11th call on a connection (3 sources x 3 connections per scenario):
+
+| Scenario | instrument, calls 1-10 | calls 11-16 | frequency, calls 1-10 | calls 11-16 |
+|---|---|---|---|---|
+| `baseline` (repo as it is now) | 3.7 ms | **41.4 ms** | 7.7 ms | **68.0 ms** |
+| `force_custom_plan` | 3.7 ms | 3.7 ms | 7.8 ms | 7.5 ms |
+
+The `n_obj` = 2048 results below were measured before main was merged into this branch, on the older schema (no `assignment` column). They have not been re-run on the current schema yet:
 
 | | Function | Calls 1-10 | Calls 11-16 |
 |---|---|---|---|
-| **`n_obj` = 100** | instrument | 4.3 ms | **59.9 ms** |
-| | frequency | 8.8 ms | **62.8 ms** |
-| **`n_obj` = 100, generic plans off** | instrument | 4.4 ms | 4.1 ms |
-| | frequency | 9.7 ms | 7.8 ms |
-| **`n_obj` = 2048** | instrument | 5.5 ms | 5.3 ms |
+| **`n_obj` = 2048 (old schema)** | instrument | 5.5 ms | 5.3 ms |
 | | frequency | 10.4 ms | 9.6 ms |
 
 ## Root cause
@@ -69,21 +75,24 @@ Both counters are per connection, so the script sets the `AsyncConnectionPool` s
 
 ### What does the generic plan do?
 
-For `n_obj` = 100, it walks through all 949,000 rows using `idx_flux_time`, and checks `source_id`, `module` and `frequency` row by row:
+For `n_obj` = 100, it walks through all 949,000 rows using `idx_flux_time`, in 3 parallel processes, and checks `source_id`, `module`, `frequency` and `assignment` row by row:
 
 ```
-Limit  (cost=0.42..3971.39 rows=12 width=148) (actual time=0.111..56.413 rows=365.00 loops=1)
-  ->  Index Scan Backward using idx_flux_time on flux_measurements  (cost=0.42..40371.93 rows=122 width=148) (actual time=0.111..56.389 rows=365.00 loops=1)
-        Filter: ((source_id = $1) AND (module = $2) AND (frequency = $3))
-        Rows Removed by Filter: 948635
+Limit  (cost=1000.45..4259.99 rows=12 width=156) (actual time=40.366..44.537 rows=365.00 loops=1)
+  ->  Gather Merge  (cost=1000.45..34139.13 rows=122 width=156) (actual time=40.365..44.523 rows=365.00 loops=1)
+        Workers Planned: 2
+        ->  Parallel Index Scan Backward using idx_flux_time on flux_measurements  (cost=0.42..33125.03 rows=51 width=156) (actual time=0.209..26.682 rows=121.67 loops=3)
+              Filter: ((source_id = $1) AND (module = $2) AND (frequency = $3) AND (assignment = ANY ('{0,2,4}'::bigint[])))
+              Rows Removed by Filter: 316212
 ```
 
-It discards 948,635 rows to return 365. Plans are read from the innermost step outwards:
+Each of the 3 processes discards about 316,000 rows; together they return 365. Plans are read from the innermost step outwards:
 
 ```
-3. Aggregate                    pack the rows into arrays
-    2. Limit                    stop once there are LIMIT rows
-        1. Index Scan Backward  find the matching rows
+4. Aggregate                             pack the rows into arrays
+    3. Limit                             stop once there are LIMIT rows
+        2. Gather Merge                  merge the workers' rows in time order
+            1. Parallel Index Scan       find the matching rows
 ```
 
 ### Why does it look cheap?
@@ -94,7 +103,7 @@ $$\frac{949{,}000}{100 \times 13 \times 6} = 121.67 \approx 122$$
 
 The actual number is 365. PostgreSQL treats `module` and `frequency` as independent (13 x 6 = 78 pairs), but only 26 pairs exist.
 
-**2. It assumes that only 12 of them are needed.** `LIMIT` is an unknown `$4`, so `count_est` is negative and a hard-coded 10% is used: 122 x 0.10 ≈ 12. From [`adjust_limit_rows_costs`](https://github.com/postgres/postgres/blob/0c9486b3236da3b55a8e1fd546d0ce32de55a41d/src/backend/optimizer/util/pathnode.c#L3931):
+**2. It assumes that only 12 of them are needed.** `LIMIT` is an unknown `$4`, so `count_est` is negative and a hard-coded 10% is used: 122 x 0.10 ≈ 12. From [`adjust_limit_rows_costs`](https://github.com/postgres/postgres/blob/0c9486b3236da3b55a8e1fd546d0ce32de55a41d/src/backend/optimizer/util/pathnode.c):
 
 ```c
 if (count_est > 0)
@@ -105,382 +114,196 @@ else
 
 **3. It scales down the cost of the scan to match:**
 
-$$0.42 + (40371.93 - 0.42) \times \frac{12}{122} = 3971.39$$
+$$1000.45 + (34139.13 - 1000.45) \times \frac{12}{122} = 4259.99$$
 
 **4. The generic plan now looks cheaper than the custom plan:**
 
 | Plan | Estimated total cost | Actual time |
 |---|---|---|
-| Generic | **3,971.81** | 56.6 ms |
-| Custom | 13,803.99 | **3.1 ms** |
+| Generic | **4,260.45** | 44.7 ms |
+| Custom (bitmap scan on `idx_flux_source_id`, then sort) | 14,500.02 | **3.1 ms** |
 
 In reality, `LIMIT` is 1,000,000 and only 365 rows match, so the scan never stops early.
 
 ### Why is `n_obj` = 2048 not affected?
 
-The cost of the full scan grows with the table, but each source still has 9,490 rows. Even after the 10% assumption, the full scan would cost about 81,000 (scaled from `n_obj` = 100), compared with 32,588 for the custom plan. PostgreSQL therefore avoids the full scan.
+The cost of the full scan grows with the table, but each source still has 9,490 rows. Even after the 10% assumption, the full scan would cost about 81,000 (scaled from `n_obj` = 100), compared with 32,588 for the custom plan. PostgreSQL therefore avoids the full scan. (These numbers are from the old schema; see [Results](#results).)
 
-## Proposed fix
+## Fixes compared
 
-TODO: TEST a new index size and write time
-idx_flux_source_id -> idx_flux_source_freq_time？ 
+Each fix is a scenario in [`scenarios.toml`](scenarios.toml), tested on the same frozen data. `n_obj` = 100, median ms per call:
 
-```sql
-CREATE INDEX idx_flux_source_freq_time
-    ON flux_measurements (source_id, frequency, time);
-```
+| Scenario | What it changes | instrument, 1-10 → 11-16 | frequency, 1-10 → 11-16 | Index size | Daily write |
+|---|---|---|---|---|---|
+| `baseline` | nothing | 3.7 → **41.4** | 7.7 → **68.0** | 52 MB | 61 ms |
+| `force_custom_plan` | `plan_cache_mode = force_custom_plan` | 3.7 → 3.7 | 7.8 → 7.5 | 52 MB | 61 ms |
+| `no_prepare` | psycopg `prepare_threshold = None` | 3.7 → 3.7 | 7.7 → 7.5 | 52 MB | 61 ms |
+| `idx_source_freq_time` | index `(source_id, frequency, time)` | 1.7 → 1.2 | 5.6 → 4.7 | 68 MB | 68 ms (+12%) |
+| `idx_source_module_freq_time` | index `(source_id, module, frequency, time)` | 0.9 → 0.7 | 5.7 → **79.4** | 97 MB | 81 ms (+33%) |
+| `both_new_indexes` | both indexes above | 0.9 → 0.7 | 6.2 → 4.7 | 113 MB | 86 ms (+41%) |
+| `ext_stats_module_freq` | `CREATE STATISTICS` on `(module, frequency)` | 3.8 → **42.3** | 8.0 → **69.5** | 52 MB | 64 ms (+5%) |
+| `analyze_only` | re-`ANALYZE` only (control for the row above) | 3.8 → **40.7** | 7.9 → **69.9** | 52 MB | 61 ms |
 
-With this index, the generic plan reads 2,920 rows instead of 949,000:
+"Index size" is all indexes on `flux_measurements` (the table itself is 122 MB). "Daily write" is the median time to insert one day (2,600 rows, `json` mode) over 20 days.
 
-| Median of calls 11-16 | Function | Current | With the index |
-|---|---|---|---|
-| **`n_obj` = 100** | instrument | 59.9 ms | **1.9 ms** |
-| | frequency | 62.8 ms | **5.3 ms** |
-| **`n_obj` = 2048** | instrument | 5.3 ms | **1.5 ms** |
-| | frequency | 9.6 ms | **5.6 ms** |
+What this shows:
 
+- **`(source_id, frequency, time)` fixes both functions.** The generic plan still assumes 10%, but now it reads 2,920 rows of one source and frequency, already in time order, instead of the whole table.
+- **`(source_id, module, frequency, time)` alone is not enough.** It speeds up `get_instrument_lightcurve`, but `get_frequency_lightcurve` has no `module` condition, so it can only use the `source_id` part, and the generic plan goes back to the full scan of `idx_flux_time`.
+- **Extended statistics do not help.** They raise the estimate from 122 to 169 rows, but the cause is the 10% assumption for `LIMIT $4`, which they do not touch.
+- **`force_custom_plan` and `no_prepare` fix it without a new index**, at the cost of planning every call (about 0.1 ms here).
 
-```
-postgres=# CREATE DATABASE lc_index_test TEMPLATE lc_repro_n2048;
-CREATE DATABASE
-postgres=# \c lc_index_test
-You are now connected to database "lc_index_test" as user "postgres".
-lc_index_test=# \timing on
-Timing is on.
-lc_index_test=# CREATE INDEX idx_flux_source_freq_time
-lc_index_test-#     ON flux_measurements (source_id, frequency, time);
-CREATE INDEX
-Time: 7211.586 ms (00:07.212)
+The write times come from a laptop and are noisy, and they are measured right after the index was built, which overstates them. For `n_obj` = 2048, for replacing `idx_flux_source_id` with the new index, and for the steady-state cost (index grown day by day: 538 MB, about +1% write time), see [`RESULTS_local.md`](RESULTS_local.md).
 
-lc_index_test=# SELECT pg_size_pretty(pg_relation_size('idx_flux_source_freq_time'));
- pg_size_pretty 
-----------------
- 327 MB
-(1 row)
+## Files
 
-Time: 7.374 ms
-```
+| File | |
+|---|---|
+| `repro_slow_lightcurve.py` | `load`: fill and freeze the data; `test`: time the read functions for each scenario |
+| `bench_write_index.py` | time daily writes for each scenario |
+| `cold_cache.py` | time single calls with empty caches, and count the pages they read from disk |
+| `scenarios.toml` | the scenarios, data sizes and call counts |
+| `common.py` | shared code: scenarios, database names, result files |
+| `summarize.py` | turn result JSON files into Markdown tables: `python summarize.py results/<run>/` |
+| `compare_runs.py` | compare repeats of the same run, to see how much results move: `python compare_runs.py results/<run1> results/<run2> ...` |
+| `RESULTS_local.md` | all scenarios at n = 100 and 2048 on a laptop, with findings |
+| `Dockerfile`, `entrypoint.sh` | the benchmark image |
+| `k8s/` | Kubernetes Job for NERSC Spin, see [`k8s/README.md`](k8s/README.md) |
 
-## Set up the PostgreSQL DB
+## Run locally
+
 ```sh
 uv venv
-
 source .venv/bin/activate
-uv pip install -e . # install lightcurvedb
+uv pip install -e .        # install lightcurvedb, from the repo root
 
 cd tests/test_planner
 
 docker run -d --name lc_repro -e POSTGRES_PASSWORD=password \
   -p 127.0.0.1:5544:5432 -v lc_repro_data:/var/lib/postgresql postgres:18-alpine
 
-python repro_slow_lightcurve.py load --n-object 100
-
-[lc_repro_n100] loading 949,000 measurements ...
-  day 0/365
-  day 30/365
-  day 60/365
-  day 90/365
-  day 120/365
-  day 150/365
-  day 180/365
-  day 210/365
-  day 240/365
-  day 270/365
-  day 300/365
-  day 330/365
-  day 360/365
-[lc_repro_n100] frozen, 27 s
-[lc_repro_n100_indexed] frozen
-
-# to check the docker volume size 
-docker system df -v | sed -n '/lc_repro_data/,/^ *$/p'
-
-lc_repro_data                                                      1         791.6MB
-
-python repro_slow_lightcurve.py load --n-object 2048
-
-[lc_repro_n2048] loading 19,435,520 measurements ...
-  day 0/365
-  day 30/365
-  day 60/365
-  day 90/365
-  day 120/365
-  day 150/365
-  day 180/365
-  day 210/365
-  day 240/365
-  day 270/365
-  day 300/365
-  day 330/365
-  day 360/365
-[lc_repro_n2048] frozen, 688 s
-[lc_repro_n2048_indexed] frozen
-
-docker system df -v | sed -n '/lc_repro_data/,/^ *$/p'
-lc_repro_data                                                      1         8.815GB
+python repro_slow_lightcurve.py load      # once; skips what already exists
+python repro_slow_lightcurve.py test      # as often as you like; never changes the data
+python bench_write_index.py               # writes into temporary copies only
 ```
-to clean up the space,
+
+Useful options:
+
+```sh
+python repro_slow_lightcurve.py test --scenario baseline idx_source_freq_time
+python repro_slow_lightcurve.py load --n-object 2048        # ~12 min, ~9 GB
+python repro_slow_lightcurve.py test --out-dir results/     # also write JSON
+python bench_write_index.py --scenario baseline idx_source_freq_time --days 10
+```
+
+The server can also be set with `LCB_URL`, the scenarios file with `LCB_SCENARIOS` and the output folder with `LCB_OUT_DIR`.
+
+### Cold cache
+
+`test` warms the cache first, so it measures pages that are already in memory. `cold_cache.py` measures the opposite: before every timed call it empties Postgres's shared buffers (`pg_buffercache_evict_all()`) and the OS page cache. It times call 1 on a new connection (custom plan) and call 11 (after 10 calls for another source; generic plan if the planner switches). For each call it records how many pages were read from outside shared buffers and how long that took (`pg_stat_get_backend_io`, `track_io_timing`). The page count does not depend on the machine; the time does.
+
+The OS page cache needs one of these:
+
+- `LCB_DROP_CACHE_CMD`, a command that empties it. With Docker on a laptop, use a privileged helper container:
+
+  ```sh
+  docker run -d --name lc_dropper --privileged --entrypoint sleep postgres:18-alpine infinity
+  export LCB_DROP_CACHE_CMD="docker exec lc_dropper sh -c 'sync; echo 3 > /proc/sys/vm/drop_caches'"
+  python cold_cache.py --n-object 2048 --scenario baseline idx_source_freq_time --out-dir results/
+  docker rm -f lc_dropper
+  ```
+
+- `LCB_PGDATA`, the server's data directory as this process sees it. Each file of the database is `posix_fadvise(DONTNEED)`ed (Linux only; the Kubernetes Job uses this).
+
+Without either, it warns and keeps the OS cache. The result file records which way was used (`os_cache`).
+
+On macOS the VM's disk is itself cached by macOS, outside the VM. So locally the page counts are right, but most "cold" reads still come from memory, at 2-5 µs per page instead of about 80 µs from the SSD.
+
+### Databases
+
+`load` creates these databases. Each one is frozen: autovacuum off, statistics fixed, read-only.
+
+| Database | Contents |
+|---|---|
+| `lcb_n{N}_{data}` | the loaded data |
+| `lcb_n{N}_{data}_{setup}` | a copy with one scenario's `setup_sql` applied |
+
+`{data}` is a fingerprint of the repo's Postgres schema (`lightcurvedb/storage/postgres/schema.py`), so a schema change loads fresh data instead of testing an old table. `{setup}` is a fingerprint of the scenario's `setup_sql`, so editing a scenario rebuilds its copy. Old databases are not deleted automatically:
+
+```sh
+docker exec lc_repro psql -U postgres -c '\l lcb_*'
+docker exec lc_repro psql -U postgres -c 'DROP DATABASE <name>'
+```
+
+### Adding a scenario
+
+Add a `[[scenario]]` to `scenarios.toml`, then run `load` (builds its copy if it has `setup_sql`) and `test`:
+
+```toml
+[[scenario]]
+name = "my_index"                      # unique; used on the command line
+description = "What it tries"
+setup_sql = ["CREATE INDEX ..."]       # run once on a copy of the data
+analyze = false                        # true for CREATE STATISTICS
+settings = { plan_cache_mode = "auto" }  # session settings, sent as -c name=value
+prepare_threshold = 5                  # psycopg's; an int or "none"
+at_load = false                        # true: setup_sql on the empty tables, then load
+```
+
+A scenario only gets `ANALYZE` after its `setup_sql` if `analyze = true`. Otherwise its copy keeps exactly the statistics of the original, so the only difference is the scenario's change.
+
+With `at_load = true`, the scenario's database is loaded from scratch with `setup_sql` applied to the empty tables. It gets the same flux values in the same order (same seeds; only the generated UUIDs differ), and its new indexes grow day by day like the repo's own, instead of being built in one go with full pages. Use it to measure the write cost and size of an index in steady state. It costs a full load (about 12 min for `n_obj` = 2048).
+
+### Result files
+
+With `--out-dir`, `test` writes one `read_n{N}_{scenario}_{time}.json` per scenario, `cold_cache.py` one `cold_n{N}_{scenario}_{time}.json`, and `bench_write_index.py` one `write_n{N}_..._{time}.json`. They contain:
+
+- every call's time, per source and per connection
+- generic and custom plan counts
+- the plan of the next call, as text and JSON
+- table and index sizes
+- the PostgreSQL version and planner settings
+- the git commit, image and node
+
+## Run in Docker
+
+The image holds lightcurvedb and these scripts, but not PostgreSQL. Build it from the repo root:
+
+```sh
+docker build -f tests/test_planner/Dockerfile \
+    --build-arg GIT_SHA=$(git rev-parse --short HEAD) -t lcdb-planner-bench .
+```
+
+Run it in the network of the `lc_repro` container, as in a Kubernetes pod:
+
+```sh
+docker run --rm --network container:lc_repro \
+  -e LCB_URL=postgresql://postgres:password@127.0.0.1:5432/postgres \
+  -v $PWD/results:/results lcdb-planner-bench
+```
+
+By default it runs `load`, `test`, `write` and `cold`, and puts everything for the run in `results/<run id>/`. To run fewer steps, give them as arguments (`... lcdb-planner-bench test`) or set `LCB_STEPS`. To select scenarios or data sizes, set `LCB_SCENARIO` or `LCB_N_OBJECT` (space-separated). All variables are listed at the top of `entrypoint.sh`.
+
+## Run on NERSC Spin
+
+See [`k8s/README.md`](k8s/README.md). In short:
+
+```sh
+export NS=<your Spin namespace>
+export IMAGE=registry.nersc.gov/<project>/lcdb-planner-bench:$(git rev-parse --short HEAD)
+docker build --platform linux/amd64 -f tests/test_planner/Dockerfile \
+    --build-arg GIT_SHA=$(git rev-parse --short HEAD) -t $IMAGE .
+docker push $IMAGE
+kubectl -n $NS apply -f tests/test_planner/k8s/pvc.yaml     # once
+LCB_N_OBJECT=100 LCB_STEPS="load test" tests/test_planner/k8s/submit.sh   # smoke test
+```
+
+That guide also covers which scenarios to run at n=2048 (all 10 do not fit on the
+pod's disk) and how many repeats are needed.
+
+## Clean up
+
 ```sh
 docker rm -f lc_repro
 docker volume rm lc_repro_data
-```
-
-
-## log for n_obj=100
-
-Run: `python repro_slow_lightcurve.py test --n-object 100`. 
-The log is:   
-``` text
-
-########## n_object = 100 (source SIM-00000) ##########
-
-=== 1. Repo as it is now
-get_instrument_lightcurve
-  ms per call: 15 6 4 5 4 5 4 4 4 4 111 81 57 57 56 62
-  median of calls 1-10: 4.3 ms | calls 11-16: 59.9 ms | 13.9x
-get_frequency_lightcurve
-  ms per call: 10 9 10 9 8 8 9 8 9 8 63 62 60 64 66 63
-  median of calls 1-10: 8.8 ms | calls 11-16: 62.8 ms | 7.1x
-  prepared: 5 custom plans, 6 generic plans
-  prepared: 5 custom plans, 6 generic plans
-
-  Plan of get_instrument_lightcurve on its next call:
-    Aggregate  (cost=3971.80..3971.81 rows=1 width=338) (actual time=56.603..56.604 rows=1.00 loops=1)
-      Buffers: shared hit=20077
-      ->  Limit  (cost=0.42..3971.39 rows=12 width=148) (actual time=0.111..56.413 rows=365.00 loops=1)
-            Buffers: shared hit=20077
-            ->  Index Scan Backward using idx_flux_time on flux_measurements  (cost=0.42..40371.93 rows=122 width=148) (actual time=0.111..56.389 rows=365.00 loops=1)
-                  Filter: ((source_id = $1) AND (module = $2) AND (frequency = $3))
-                  Rows Removed by Filter: 948635
-                  Index Searches: 1
-                  Buffers: shared hit=20077
-    Planning:
-      Buffers: shared hit=4 read=1
-    Planning Time: 0.043 ms
-    Execution Time: 56.639 ms
-
-=== 2. Same code, reusable plans turned off
-get_instrument_lightcurve
-  ms per call: 15 4 5 5 4 4 4 4 4 4 4 4 4 4 4 4
-  median of calls 1-10: 4.4 ms | calls 11-16: 4.1 ms | 0.9x
-get_frequency_lightcurve
-  ms per call: 11 9 9 14 8 8 11 11 8 11 8 11 8 8 11 8
-  median of calls 1-10: 9.7 ms | calls 11-16: 7.8 ms | 0.8x
-  prepared: 11 custom plans, 0 generic plans
-  prepared: 11 custom plans, 0 generic plans
-
-  Plan of get_instrument_lightcurve on its next call:
-    Aggregate  (cost=13803.98..13803.99 rows=1 width=338) (actual time=3.077..3.078 rows=1.00 loops=1)
-      Buffers: shared hit=7108
-      ->  Limit  (cost=13796.36..13796.90 rows=217 width=148) (actual time=2.980..3.001 rows=365.00 loops=1)
-            Buffers: shared hit=7108
-            ->  Sort  (cost=13796.36..13796.90 rows=217 width=148) (actual time=2.980..2.988 rows=365.00 loops=1)
-                  Sort Key: flux_measurements."time"
-                  Sort Method: quicksort  Memory: 73kB
-                  Buffers: shared hit=7108
-                  ->  Bitmap Heap Scan on flux_measurements  (cost=102.47..13787.94 rows=217 width=148) (actual time=1.053..2.934 rows=365.00 loops=1)
-                        Recheck Cond: (source_id = '06b16fc1-64c5-7cbb-8000-e42f945c9527'::uuid)
-                        Filter: ((module = 'i1'::text) AND (frequency = '90'::smallint))
-                        Rows Removed by Filter: 9125
-                        Heap Blocks: exact=7098
-                        Buffers: shared hit=7108
-                        ->  Bitmap Index Scan on idx_flux_source_id  (cost=0.00..102.41 rows=9332 width=0) (actual time=0.514..0.514 rows=9490.00 loops=1)
-                              Index Cond: (source_id = '06b16fc1-64c5-7cbb-8000-e42f945c9527'::uuid)
-                              Index Searches: 1
-                              Buffers: shared hit=10
-    Planning:
-      Buffers: shared hit=5
-    Planning Time: 0.091 ms
-    Execution Time: 3.115 ms
-
-=== 3. Repo as it is now + new index
-get_instrument_lightcurve
-  ms per call: 12 3 3 3 2 3 2 2 2 3 2 2 2 2 2 2
-  median of calls 1-10: 2.5 ms | calls 11-16: 1.9 ms | 0.7x
-get_frequency_lightcurve
-  ms per call: 11 10 7 6 6 6 9 6 8 6 6 6 5 5 5 5
-  median of calls 1-10: 6.5 ms | calls 11-16: 5.3 ms | 0.8x
-  prepared: 5 custom plans, 6 generic plans
-  prepared: 5 custom plans, 6 generic plans
-
-  Plan of get_instrument_lightcurve on its next call:
-    Aggregate  (cost=596.40..596.41 rows=1 width=338) (actual time=0.722..0.722 rows=1.00 loops=1)
-      Buffers: shared hit=2687
-      ->  Limit  (cost=0.42..595.98 rows=12 width=148) (actual time=0.009..0.645 rows=365.00 loops=1)
-            Buffers: shared hit=2687
-            ->  Index Scan using idx_flux_source_freq_time on flux_measurements  (cost=0.42..6055.28 rows=122 width=148) (actual time=0.008..0.632 rows=365.00 loops=1)
-                  Index Cond: ((source_id = $1) AND (frequency = $3))
-                  Filter: (module = $2)
-                  Rows Removed by Filter: 2555
-                  Index Searches: 1
-                  Buffers: shared hit=2687
-    Planning:
-      Buffers: shared hit=4 read=1
-    Planning Time: 0.037 ms
-    Execution Time: 0.747 ms
-
-```
-
-## log for n_obj=2048
-
-Run: `python repro_slow_lightcurve.py test --n-object 2048`. 
-The log is:   
-
-``` text
-
-########## n_object = 2048 (source SIM-00000) ##########
-
-=== 1. Repo as it is now
-get_instrument_lightcurve
-  ms per call: 14 6 6 6 5 7 5 5 5 5 5 5 5 5 5 5
-  median of calls 1-10: 5.3 ms | calls 11-16: 5.0 ms | 0.9x
-get_frequency_lightcurve
-  ms per call: 9 9 9 11 9 9 9 9 9 10 9 9 9 12 9 12
-  median of calls 1-10: 9.0 ms | calls 11-16: 9.2 ms | 1.0x
-  prepared: 11 custom plans, 0 generic plans
-  prepared: 5 custom plans, 6 generic plans
-
-  Plan of get_instrument_lightcurve on its next call:
-    Aggregate  (cost=32620.77..32620.78 rows=1 width=338) (actual time=5.158..5.158 rows=1.00 loops=1)
-      Buffers: shared hit=9360
-      ->  Limit  (cost=32612.81..32613.37 rows=227 width=148) (actual time=5.064..5.083 rows=365.00 loops=1)
-            Buffers: shared hit=9360
-            ->  Sort  (cost=32612.81..32613.37 rows=227 width=148) (actual time=5.064..5.071 rows=365.00 loops=1)
-                  Sort Key: flux_measurements."time"
-                  Sort Method: quicksort  Memory: 73kB
-                  Buffers: shared hit=9360
-                  ->  Bitmap Heap Scan on flux_measurements  (cost=107.47..32603.92 rows=227 width=148) (actual time=1.315..5.013 rows=365.00 loops=1)
-                        Recheck Cond: (source_id = '06b16fcb-6490-7331-8000-f4895ace8df8'::uuid)
-                        Filter: ((module = 'i1'::text) AND (frequency = '90'::smallint))
-                        Rows Removed by Filter: 9125
-                        Heap Blocks: exact=9350
-                        Buffers: shared hit=9360
-                        ->  Bitmap Index Scan on idx_flux_source_id  (cost=0.00..107.41 rows=9463 width=0) (actual time=0.541..0.541 rows=9490.00 loops=1)
-                              Index Cond: (source_id = '06b16fcb-6490-7331-8000-f4895ace8df8'::uuid)
-                              Index Searches: 1
-                              Buffers: shared hit=10
-    Planning:
-      Buffers: shared hit=4 read=1
-    Planning Time: 0.135 ms
-    Execution Time: 5.217 ms
-
-=== 2. Same code, reusable plans turned off
-get_instrument_lightcurve
-  ms per call: 13 5 5 5 5 5 5 5 5 5 6 5 5 5 5 5
-  median of calls 1-10: 5.0 ms | calls 11-16: 5.0 ms | 1.0x
-get_frequency_lightcurve
-  ms per call: 10 9 10 10 10 10 10 10 10 9 9 9 9 9 9 10
-  median of calls 1-10: 9.8 ms | calls 11-16: 9.3 ms | 0.9x
-  prepared: 11 custom plans, 0 generic plans
-  prepared: 11 custom plans, 0 generic plans
-
-  Plan of get_instrument_lightcurve on its next call:
-    Aggregate  (cost=32620.77..32620.78 rows=1 width=338) (actual time=4.457..4.457 rows=1.00 loops=1)
-      Buffers: shared hit=9360
-      ->  Limit  (cost=32612.81..32613.37 rows=227 width=148) (actual time=4.330..4.352 rows=365.00 loops=1)
-            Buffers: shared hit=9360
-            ->  Sort  (cost=32612.81..32613.37 rows=227 width=148) (actual time=4.329..4.339 rows=365.00 loops=1)
-                  Sort Key: flux_measurements."time"
-                  Sort Method: quicksort  Memory: 73kB
-                  Buffers: shared hit=9360
-                  ->  Bitmap Heap Scan on flux_measurements  (cost=107.47..32603.92 rows=227 width=148) (actual time=1.363..4.274 rows=365.00 loops=1)
-                        Recheck Cond: (source_id = '06b16fcb-6490-7331-8000-f4895ace8df8'::uuid)
-                        Filter: ((module = 'i1'::text) AND (frequency = '90'::smallint))
-                        Rows Removed by Filter: 9125
-                        Heap Blocks: exact=9350
-                        Buffers: shared hit=9360
-                        ->  Bitmap Index Scan on idx_flux_source_id  (cost=0.00..107.41 rows=9463 width=0) (actual time=0.564..0.564 rows=9490.00 loops=1)
-                              Index Cond: (source_id = '06b16fcb-6490-7331-8000-f4895ace8df8'::uuid)
-                              Index Searches: 1
-                              Buffers: shared hit=10
-    Planning:
-      Buffers: shared hit=5
-    Planning Time: 0.100 ms
-    Execution Time: 4.521 ms
-
-=== 3. Repo as it is now + new index
-get_instrument_lightcurve
-  ms per call: 9 2 2 2 3 3 2 2 2 2 2 2 2 2 2 2
-  median of calls 1-10: 2.4 ms | calls 11-16: 1.7 ms | 0.7x
-get_frequency_lightcurve
-  ms per call: 7 7 6 6 6 7 7 6 6 7 5 5 5 5 5 5
-  median of calls 1-10: 6.5 ms | calls 11-16: 5.3 ms | 0.8x
-  prepared: 5 custom plans, 6 generic plans
-  prepared: 5 custom plans, 6 generic plans
-
-  Plan of get_instrument_lightcurve on its next call:
-    Aggregate  (cost=626.90..626.91 rows=1 width=338) (actual time=0.830..0.830 rows=1.00 loops=1)
-      Buffers: shared hit=2918
-      ->  Limit  (cost=0.56..626.49 rows=12 width=148) (actual time=0.010..0.753 rows=365.00 loops=1)
-            Buffers: shared hit=2918
-            ->  Index Scan using idx_flux_source_freq_time on flux_measurements  (cost=0.56..6364.15 rows=122 width=148) (actual time=0.009..0.740 rows=365.00 loops=1)
-                  Index Cond: ((source_id = $1) AND (frequency = $3))
-                  Filter: (module = $2)
-                  Rows Removed by Filter: 2555
-                  Index Searches: 1
-                  Buffers: shared hit=2918
-    Planning:
-      Buffers: shared hit=4 read=1
-    Planning Time: 0.051 ms
-    Execution Time: 0.858 ms
-```
-
-
-## bench write
-
-``` text
-
-copying lc_repro_n100 ...
-copying lc_repro_n100_indexed ...
-2,600 rows per day, mode=json
- day   current index    + new index
-   1           62 ms          57 ms
-   2           52 ms          56 ms
-   3           53 ms          60 ms
-   4           49 ms          56 ms
-   5           53 ms          54 ms
-   6           52 ms          64 ms
-   7           51 ms          62 ms
-   8           47 ms          56 ms
-   9           49 ms          55 ms
-  10           64 ms          60 ms
-  11           50 ms          56 ms
-  12           47 ms          52 ms
-  13           50 ms          51 ms
-  14           49 ms          51 ms
-  15           51 ms          50 ms
-  16           46 ms          53 ms
-  17           50 ms          51 ms
-  18           46 ms          58 ms
-  19           58 ms          56 ms
-  20           51 ms          57 ms
-
-median         50 ms          56 ms   -> +11%
-
-
-copying lc_repro_n2048 ...
-copying lc_repro_n2048_indexed ...
-53,248 rows per day, mode=json
- day   current index    + new index
-   1         3289 ms        5641 ms
-   2         2594 ms        3584 ms
-   3         1702 ms        3655 ms
-   4         2582 ms        3516 ms
-   5         1596 ms        3615 ms
-   6         2563 ms        3534 ms
-   7         2192 ms        4256 ms
-   8         2579 ms        3745 ms
-   9         2115 ms        3836 ms
-  10         2611 ms        3180 ms
-  11         1653 ms        3599 ms
-  12         2744 ms        3366 ms
-  13         1633 ms        3803 ms
-  14         2254 ms        3147 ms
-  15         1747 ms        3606 ms
-  16         3074 ms        3282 ms
-  17         1756 ms        3639 ms
-  18         2699 ms        3541 ms
-  19         1621 ms        4039 ms
-  20         3495 ms        2746 ms
-
 ```

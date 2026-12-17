@@ -1,0 +1,36 @@
+# A small pod that mounts the results PVC, to list and copy results:
+#
+#   sed "s|__IMAGE__|$IMAGE|" results-pod.yaml | kubectl apply -f -
+#   kubectl -n $NS exec lcb-results-reader -- ls -l /results
+#   kubectl -n $NS cp lcb-results-reader:/results ./results
+#   kubectl -n $NS delete pod lcb-results-reader
+apiVersion: v1
+kind: Pod
+metadata:
+  name: lcb-results-reader
+  labels:
+    app: lcb-planner-bench
+spec:
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+  containers:
+    - name: reader
+      image: __IMAGE__
+      args: ["sleep", "86400"]   # the entrypoint runs any non-step command as is
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests: {cpu: 100m, memory: 128Mi}
+        limits: {cpu: 500m, memory: 512Mi}
+      volumeMounts:
+        - {name: results, mountPath: /results}
+  volumes:
+    - name: results
+      persistentVolumeClaim:
+        claimName: lcb-results

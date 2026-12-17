@@ -1,0 +1,14 @@
+# Results of every run, one folder per Job. Create once:
+#   kubectl apply -f pvc.yaml
+# No storageClassName: the cluster's default is used.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: lcb-results
+  labels:
+    app: lcb-planner-bench
+spec:
+  accessModes: ["ReadWriteMany"]   # so a helper pod can read while a Job writes
+  resources:
+    requests:
+      storage: 2Gi

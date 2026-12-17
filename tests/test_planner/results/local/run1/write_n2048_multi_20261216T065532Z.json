@@ -1,0 +1,294 @@
+{
+  "kind": "write",
+  "scenario": "multi",
+  "scenarios": [
+    {
+      "name": "baseline",
+      "description": "Repo as it is now",
+      "setup_sql": [],
+      "analyze": false,
+      "settings": {},
+      "prepare_threshold": 5
+    },
+    {
+      "name": "idx_source_freq_time",
+      "description": "Proposed index from README",
+      "setup_sql": [
+        "CREATE INDEX idx_flux_source_freq_time ON flux_measurements (source_id, frequency, time)"
+      ],
+      "analyze": false,
+      "settings": {},
+      "prepare_threshold": 5
+    },
+    {
+      "name": "idx_source_module_freq_time",
+      "description": "Also put module in the index, so it is no longer a Filter",
+      "setup_sql": [
+        "CREATE INDEX idx_flux_source_module_freq_time ON flux_measurements (source_id, module, frequency, time)"
+      ],
+      "analyze": false,
+      "settings": {},
+      "prepare_threshold": 5
+    },
+    {
+      "name": "both_new_indexes",
+      "description": "One index per lightcurve function",
+      "setup_sql": [
+        "CREATE INDEX idx_flux_source_freq_time ON flux_measurements (source_id, frequency, time)",
+        "CREATE INDEX idx_flux_source_module_freq_time ON flux_measurements (source_id, module, frequency, time)"
+      ],
+      "analyze": false,
+      "settings": {},
+      "prepare_threshold": 5
+    },
+    {
+      "name": "ext_stats_module_freq",
+      "description": "Tell the planner that module and frequency are not independent",
+      "setup_sql": [
+        "CREATE STATISTICS flux_module_freq (ndistinct, dependencies, mcv) ON module, frequency FROM flux_measurements"
+      ],
+      "analyze": true,
+      "settings": {},
+      "prepare_threshold": 5
+    },
+    {
+      "name": "analyze_only",
+      "description": "Control for ext_stats_module_freq: re-ANALYZE alone, nothing else",
+      "setup_sql": [
+        "SELECT 'analyze only'"
+      ],
+      "analyze": true,
+      "settings": {},
+      "prepare_threshold": 5
+    }
+  ],
+  "n_object": 2048,
+  "days": 20,
+  "mode": "json",
+  "meta": {
+    "started_at": "2026-12-16T06:55:32.878185+00:00",
+    "host": "local",
+    "python": "3.13.5",
+    "git_sha": "3086eef",
+    "image": null,
+    "node": null,
+    "data_fingerprint": "e8f7f8a9",
+    "machine": "arm64",
+    "cpus": 12
+  },
+  "server": {
+    "version": "PostgreSQL 18.7 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "settings": {
+      "default_statistics_target": "100",
+      "effective_cache_size": "524288",
+      "jit": "on",
+      "max_parallel_workers_per_gather": "2",
+      "plan_cache_mode": "auto",
+      "random_page_cost": "4",
+      "shared_buffers": "16384",
+      "work_mem": "4096"
+    }
+  },
+  "relation_sizes_after": {
+    "baseline": {
+      "flux_measurements": 2760269824,
+      "flux_measurements_pkey": 834428928,
+      "idx_flux_source_id": 134979584,
+      "idx_flux_time": 133873664
+    },
+    "idx_source_freq_time": {
+      "flux_measurements": 2760269824,
+      "flux_measurements_pkey": 834428928,
+      "idx_flux_source_freq_time": 443727872,
+      "idx_flux_source_id": 134979584,
+      "idx_flux_time": 133873664
+    },
+    "idx_source_module_freq_time": {
+      "flux_measurements": 2760269824,
+      "flux_measurements_pkey": 834428928,
+      "idx_flux_source_id": 134979584,
+      "idx_flux_source_module_freq_time": 1409835008,
+      "idx_flux_time": 133873664
+    },
+    "both_new_indexes": {
+      "flux_measurements": 2760269824,
+      "flux_measurements_pkey": 834428928,
+      "idx_flux_source_freq_time": 443727872,
+      "idx_flux_source_id": 134979584,
+      "idx_flux_source_module_freq_time": 1409835008,
+      "idx_flux_time": 133873664
+    },
+    "ext_stats_module_freq": {
+      "flux_measurements": 2760269824,
+      "flux_measurements_pkey": 834428928,
+      "idx_flux_source_id": 134979584,
+      "idx_flux_time": 133873664
+    },
+    "analyze_only": {
+      "flux_measurements": 2760269824,
+      "flux_measurements_pkey": 834428928,
+      "idx_flux_source_id": 134979584,
+      "idx_flux_time": 133873664
+    }
+  },
+  "summary": {
+    "baseline": {
+      "median_ms": 2814.2920839600265,
+      "vs_first": 0.0
+    },
+    "idx_source_freq_time": {
+      "median_ms": 4316.3924580439925,
+      "vs_first": 0.5337400416414282
+    },
+    "idx_source_module_freq_time": {
+      "median_ms": 6495.830062311143,
+      "vs_first": 1.308157742166825
+    },
+    "both_new_indexes": {
+      "median_ms": 8135.762729682028,
+      "vs_first": 1.890873614736567
+    },
+    "ext_stats_module_freq": {
+      "median_ms": 3108.662209007889,
+      "vs_first": 0.10459828484954214
+    },
+    "analyze_only": {
+      "median_ms": 2904.1120624169707,
+      "vs_first": 0.03191565614986103
+    }
+  },
+  "ms": {
+    "baseline": [
+      4416.459125466645,
+      3917.6195422187448,
+      4047.9346672073007,
+      2915.3130846098065,
+      2696.9029176980257,
+      3119.456209242344,
+      2774.5989998802543,
+      3186.4616256207228,
+      2713.33812456578,
+      2778.207334689796,
+      2314.4087912514806,
+      2827.2665003314614,
+      3082.0470424368978,
+      2710.184084251523,
+      2736.162042245269,
+      2921.3443333283067,
+      2801.3176675885916,
+      2321.4799175038934,
+      3934.27920807153,
+      2756.2029995024204
+    ],
+    "idx_source_freq_time": [
+      5471.629457548261,
+      4251.648833975196,
+      5009.1532077640295,
+      4651.131458580494,
+      4248.031124472618,
+      4101.729833520949,
+      4674.821125343442,
+      4405.8100413531065,
+      3976.3707909733057,
+      4064.4770823419094,
+      4729.9248753115535,
+      4156.145666725934,
+      4677.756791934371,
+      3899.679582566023,
+      3973.185958340764,
+      3763.2825411856174,
+      4841.5678748860955,
+      4689.956707879901,
+      4142.795999534428,
+      4381.136082112789
+    ],
+    "idx_source_module_freq_time": [
+      7769.592792727053,
+      7929.033124819398,
+      6804.451083764434,
+      6377.370165660977,
+      5545.546041801572,
+      6546.778208576143,
+      6308.23649931699,
+      5643.926125019789,
+      6689.425666816533,
+      6987.183041870594,
+      6364.876083098352,
+      7061.08137499541,
+      6554.29616663605,
+      6074.092458933592,
+      6652.619416825473,
+      6444.881916046143,
+      6189.183708280325,
+      10677.521499805152,
+      6324.7854160144925,
+      6083.201208151877
+    ],
+    "both_new_indexes": [
+      11158.948916941881,
+      8310.032291337848,
+      8324.990167282522,
+      8136.426417157054,
+      8893.604082986712,
+      7452.993375249207,
+      9586.946874856949,
+      8176.022082567215,
+      7386.851041577756,
+      9605.623457580805,
+      7220.477041788399,
+      9104.814208112657,
+      7377.175458706915,
+      7711.763416416943,
+      7300.110332667828,
+      8061.866542324424,
+      8135.099042207003,
+      11583.905457518995,
+      7746.1871253326535,
+      7797.146207652986
+    ],
+    "ext_stats_module_freq": [
+      2772.571957670152,
+      3373.823333531618,
+      2912.228625267744,
+      3447.091625072062,
+      3065.32424967736,
+      3257.0001669228077,
+      3479.5429157093167,
+      2793.378750793636,
+      2885.4533340781927,
+      2909.985499456525,
+      3080.0913339480758,
+      3290.5476670712233,
+      3628.8408329710364,
+      2957.20012485981,
+      3417.943499982357,
+      2770.9443336352706,
+      3751.4017084613442,
+      3137.2330840677023,
+      2584.1529574245214,
+      3396.6415002942085
+    ],
+    "analyze_only": [
+      2440.309042111039,
+      2770.1151249930263,
+      3265.9785840660334,
+      3335.826124995947,
+      2928.183125331998,
+      2880.0409995019436,
+      2753.6708749830723,
+      2444.3002082407475,
+      2858.2437494769692,
+      3120.4716246575117,
+      3149.2571672424674,
+      3575.9755419567227,
+      2934.0687496587634,
+      2821.6107077896595,
+      2722.860459238291,
+      3297.5064581260085,
+      3055.8303333818913,
+      3172.273417003453,
+      2619.654916226864,
+      2846.627083607018
+    ]
+  }
+}

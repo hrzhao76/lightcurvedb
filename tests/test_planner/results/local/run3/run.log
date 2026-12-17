@@ -1,0 +1,330 @@
+=== test Wed Dec 16 02:13:22 PST 2026
+
+########## n_object = 100 ##########
+
+=== baseline: Repo as it is now  [lcb_n100_e8f7f8a9]
+  get_instrument_lightcurve   calls 1-10:    4.8 ms | calls 11-16:   42.7 ms |  8.8x | plans: 45 custom, 54 generic
+  get_frequency_lightcurve    calls 1-10:    9.8 ms | calls 11-16:   73.5 ms |  7.5x | plans: 45 custom, 54 generic
+  Plan of get_instrument_lightcurve on its next call:
+    Aggregate  (cost=4260.44..4260.45 rows=1 width=370) (actual time=34.582..36.119 rows=1.00 loops=1)
+      Buffers: shared hit=19132 read=2190
+      ->  Limit  (cost=1000.45..4259.99 rows=12 width=156) (actual time=34.369..36.020 rows=365.00 loops=1)
+            Buffers: shared hit=19132 read=2190
+            ->  Gather Merge  (cost=1000.45..34139.13 rows=122 width=156) (actual time=34.368..36.007 rows=365.00 loops=1)
+                  Workers Planned: 2
+                  Workers Launched: 2
+                  Buffers: shared hit=19132 read=2190
+                  ->  Parallel Index Scan Backward using idx_flux_time on flux_measurements  (cost=0.42..33125.03 rows=51 width=156) (actual time=0.088..21.784 rows=121.67 loops=3)
+                        Filter: ((source_id = $1) AND (module = $2) AND (frequency = $3) AND (assignment = ANY ('{0,2,4}'::bigint[])))
+                        Rows Removed by Filter: 316212
+                        Index Searches: 1
+                        Buffers: shared hit=19132 read=2190
+    Planning:
+      Buffers: shared read=5
+    Planning Time: 0.139 ms
+    Execution Time: 36.154 ms
+  -> results/local/run3/read_n100_baseline_20261216T101331Z.json
+
+=== force_custom_plan: Never use the generic plan  [lcb_n100_e8f7f8a9]
+  get_instrument_lightcurve   calls 1-10:    4.4 ms | calls 11-16:    4.3 ms |  1.0x | plans: 99 custom, 0 generic
+  get_frequency_lightcurve    calls 1-10:   10.0 ms | calls 11-16:    8.4 ms |  0.8x | plans: 99 custom, 0 generic
+  Plan of get_instrument_lightcurve on its next call:
+    Aggregate  (cost=14500.01..14500.02 rows=1 width=370) (actual time=3.107..3.107 rows=1.00 loops=1)
+      Buffers: shared hit=7214
+      ->  Limit  (cost=14491.73..14492.28 rows=220 width=156) (actual time=3.015..3.034 rows=365.00 loops=1)
+            Buffers: shared hit=7214
+            ->  Sort  (cost=14491.73..14492.28 rows=220 width=156) (actual time=3.015..3.023 rows=365.00 loops=1)
+                  Sort Key: flux_measurements."time"
+                  Sort Method: quicksort  Memory: 73kB
+                  Buffers: shared hit=7214
+                  ->  Bitmap Heap Scan on flux_measurements  (cost=107.66..14483.17 rows=220 width=156) (actual time=1.023..2.963 rows=365.00 loops=1)
+                        Recheck Cond: (source_id = '06b222a2-e5bc-759b-8000-a020261a7b90'::uuid)
+                        Filter: ((module = 'i1'::text) AND (frequency = '90'::smallint) AND (assignment = ANY ('{0,2,4}'::bigint[])))
+                        Rows Removed by Filter: 9125
+                        Heap Blocks: exact=7204
+                        Buffers: shared hit=7214
+                        ->  Bitmap Index Scan on idx_flux_source_id  (cost=0.00..107.60 rows=9490 width=0) (actual time=0.483..0.483 rows=9490.00 loops=1)
+                              Index Cond: (source_id = '06b222a2-e5bc-759b-8000-a020261a7b90'::uuid)
+                              Index Searches: 1
+                              Buffers: shared hit=10
+    Planning:
+      Buffers: shared hit=4 read=1
+    Planning Time: 0.104 ms
+    Execution Time: 3.146 ms
+  -> results/local/run3/read_n100_force_custom_plan_20261216T101333Z.json
+
+=== no_prepare: psycopg never prepares, so there is never a generic plan  [lcb_n100_e8f7f8a9]
+  get_instrument_lightcurve   calls 1-10:    4.4 ms | calls 11-16:    4.4 ms |  1.0x | plans: 0 custom, 0 generic
+  get_frequency_lightcurve    calls 1-10:    9.3 ms | calls 11-16:    8.5 ms |  0.9x | plans: 0 custom, 0 generic
+  -> results/local/run3/read_n100_no_prepare_20261216T101336Z.json
+
+=== idx_source_freq_time: Proposed index from README  [lcb_n100_e8f7f8a9_d9a810fd]
+  get_instrument_lightcurve   calls 1-10:    2.4 ms | calls 11-16:    1.6 ms |  0.7x | plans: 45 custom, 54 generic
+  get_frequency_lightcurve    calls 1-10:    6.5 ms | calls 11-16:    5.3 ms |  0.8x | plans: 45 custom, 54 generic
+  Plan of get_instrument_lightcurve on its next call:
+    Aggregate  (cost=598.98..598.99 rows=1 width=370) (actual time=0.691..0.691 rows=1.00 loops=1)
+      Buffers: shared hit=2715
+      ->  Limit  (cost=0.42..598.54 rows=12 width=156) (actual time=0.008..0.609 rows=365.00 loops=1)
+            Buffers: shared hit=2715
+            ->  Index Scan using idx_flux_source_freq_time on flux_measurements  (cost=0.42..6081.23 rows=122 width=156) (actual time=0.008..0.597 rows=365.00 loops=1)
+                  Index Cond: ((source_id = $1) AND (frequency = $3))
+                  Filter: ((module = $2) AND (assignment = ANY ('{0,2,4}'::bigint[])))
+                  Rows Removed by Filter: 2555
+                  Index Searches: 1
+                  Buffers: shared hit=2715
+    Planning:
+      Buffers: shared hit=4 read=1
+    Planning Time: 0.042 ms
+    Execution Time: 0.712 ms
+  -> results/local/run3/read_n100_idx_source_freq_time_20261216T101337Z.json
+
+=== replace_source_id_idx: New index instead of idx_flux_source_id, which is its prefix  [lcb_n100_e8f7f8a9_ee5a4e7c]
+  get_instrument_lightcurve   calls 1-10:    2.2 ms | calls 11-16:    1.5 ms |  0.7x | plans: 45 custom, 54 generic
+  get_frequency_lightcurve    calls 1-10:    6.6 ms | calls 11-16:    5.7 ms |  0.9x | plans: 45 custom, 54 generic
+  Plan of get_instrument_lightcurve on its next call:
+    Aggregate  (cost=598.98..598.99 rows=1 width=370) (actual time=0.749..0.750 rows=1.00 loops=1)
+      Buffers: shared hit=2715
+      ->  Limit  (cost=0.42..598.54 rows=12 width=156) (actual time=0.010..0.672 rows=365.00 loops=1)
+            Buffers: shared hit=2715
+            ->  Index Scan using idx_flux_source_freq_time on flux_measurements  (cost=0.42..6081.23 rows=122 width=156) (actual time=0.009..0.660 rows=365.00 loops=1)
+                  Index Cond: ((source_id = $1) AND (frequency = $3))
+                  Filter: ((module = $2) AND (assignment = ANY ('{0,2,4}'::bigint[])))
+                  Rows Removed by Filter: 2555
+                  Index Searches: 1
+                  Buffers: shared hit=2715
+    Planning:
+      Buffers: shared hit=4 read=1
+    Planning Time: 0.053 ms
+    Execution Time: 0.771 ms
+  -> results/local/run3/read_n100_replace_source_id_idx_20261216T101339Z.json
+
+=== idx_source_freq_time_at_load: Proposed index present from the first day, grown like the others  [lcb_n100_e8f7f8a9_51abef58]
+  get_instrument_lightcurve   calls 1-10:    2.5 ms | calls 11-16:    1.7 ms |  0.7x | plans: 45 custom, 54 generic
+  get_frequency_lightcurve    calls 1-10:    6.6 ms | calls 11-16:    5.9 ms |  0.9x | plans: 45 custom, 54 generic
+  Plan of get_instrument_lightcurve on its next call:
+    Aggregate  (cost=599.70..599.71 rows=1 width=370) (actual time=1.288..1.288 rows=1.00 loops=1)
+      Buffers: shared hit=2719
+      ->  Limit  (cost=0.42..599.26 rows=12 width=156) (actual time=0.009..1.199 rows=365.00 loops=1)
+            Buffers: shared hit=2719
+            ->  Index Scan using idx_flux_source_freq_time on flux_measurements  (cost=0.42..6088.57 rows=122 width=156) (actual time=0.008..1.185 rows=365.00 loops=1)
+                  Index Cond: ((source_id = $1) AND (frequency = $3))
+                  Filter: ((module = $2) AND (assignment = ANY ('{0,2,4}'::bigint[])))
+                  Rows Removed by Filter: 2555
+                  Index Searches: 1
+                  Buffers: shared hit=2719
+    Planning:
+      Buffers: shared hit=4 read=1
+    Planning Time: 0.054 ms
+    Execution Time: 1.315 ms
+  -> results/local/run3/read_n100_idx_source_freq_time_at_load_20261216T101340Z.json
+
+########## n_object = 2048 ##########
+
+=== baseline: Repo as it is now  [lcb_n2048_e8f7f8a9]
+  get_instrument_lightcurve   calls 1-10:    5.8 ms | calls 11-16:    5.8 ms |  1.0x | plans: 99 custom, 0 generic
+  get_frequency_lightcurve    calls 1-10:   10.6 ms | calls 11-16:   11.3 ms |  1.1x | plans: 45 custom, 54 generic
+  Plan of get_instrument_lightcurve on its next call:
+    Aggregate  (cost=32806.93..32806.94 rows=1 width=370) (actual time=3.994..3.994 rows=1.00 loops=1)
+      Buffers: shared hit=9373
+      ->  Limit  (cost=32798.65..32799.20 rows=220 width=156) (actual time=3.872..3.894 rows=365.00 loops=1)
+            Buffers: shared hit=9373
+            ->  Sort  (cost=32798.65..32799.20 rows=220 width=156) (actual time=3.872..3.881 rows=365.00 loops=1)
+                  Sort Key: flux_measurements."time"
+                  Sort Method: quicksort  Memory: 73kB
+                  Buffers: shared hit=9373
+                  ->  Bitmap Heap Scan on flux_measurements  (cost=107.39..32790.09 rows=220 width=156) (actual time=1.243..3.813 rows=365.00 loops=1)
+                        Recheck Cond: (source_id = '06b222fc-32f9-7463-8000-70c47c993356'::uuid)
+                        Filter: ((module = 'i1'::text) AND (frequency = '90'::smallint) AND (assignment = ANY ('{0,2,4}'::bigint[])))
+                        Rows Removed by Filter: 9125
+                        Heap Blocks: exact=9363
+                        Buffers: shared hit=9373
+                        ->  Bitmap Index Scan on idx_flux_source_id  (cost=0.00..107.33 rows=9453 width=0) (actual time=0.491..0.491 rows=9490.00 loops=1)
+                              Index Cond: (source_id = '06b222fc-32f9-7463-8000-70c47c993356'::uuid)
+                              Index Searches: 1
+                              Buffers: shared hit=10
+    Planning:
+      Buffers: shared hit=4 read=1
+    Planning Time: 0.094 ms
+    Execution Time: 4.044 ms
+  -> results/local/run3/read_n2048_baseline_20261216T101346Z.json
+
+=== force_custom_plan: Never use the generic plan  [lcb_n2048_e8f7f8a9]
+  get_instrument_lightcurve   calls 1-10:    5.9 ms | calls 11-16:    5.5 ms |  0.9x | plans: 99 custom, 0 generic
+  get_frequency_lightcurve    calls 1-10:    9.5 ms | calls 11-16:    9.9 ms |  1.0x | plans: 99 custom, 0 generic
+  Plan of get_instrument_lightcurve on its next call:
+    Aggregate  (cost=32806.93..32806.94 rows=1 width=370) (actual time=4.419..4.420 rows=1.00 loops=1)
+      Buffers: shared hit=9373
+      ->  Limit  (cost=32798.65..32799.20 rows=220 width=156) (actual time=4.324..4.344 rows=365.00 loops=1)
+            Buffers: shared hit=9373
+            ->  Sort  (cost=32798.65..32799.20 rows=220 width=156) (actual time=4.324..4.331 rows=365.00 loops=1)
+                  Sort Key: flux_measurements."time"
+                  Sort Method: quicksort  Memory: 73kB
+                  Buffers: shared hit=9373
+                  ->  Bitmap Heap Scan on flux_measurements  (cost=107.39..32790.09 rows=220 width=156) (actual time=1.526..4.271 rows=365.00 loops=1)
+                        Recheck Cond: (source_id = '06b222fc-32f9-7463-8000-70c47c993356'::uuid)
+                        Filter: ((module = 'i1'::text) AND (frequency = '90'::smallint) AND (assignment = ANY ('{0,2,4}'::bigint[])))
+                        Rows Removed by Filter: 9125
+                        Heap Blocks: exact=9363
+                        Buffers: shared hit=9373
+                        ->  Bitmap Index Scan on idx_flux_source_id  (cost=0.00..107.33 rows=9453 width=0) (actual time=0.691..0.691 rows=9490.00 loops=1)
+                              Index Cond: (source_id = '06b222fc-32f9-7463-8000-70c47c993356'::uuid)
+                              Index Searches: 1
+                              Buffers: shared hit=10
+    Planning:
+      Buffers: shared hit=4 read=1
+    Planning Time: 0.134 ms
+    Execution Time: 4.461 ms
+  -> results/local/run3/read_n2048_force_custom_plan_20261216T101349Z.json
+
+=== no_prepare: psycopg never prepares, so there is never a generic plan  [lcb_n2048_e8f7f8a9]
+  get_instrument_lightcurve   calls 1-10:    5.7 ms | calls 11-16:    5.3 ms |  0.9x | plans: 0 custom, 0 generic
+  get_frequency_lightcurve    calls 1-10:   11.4 ms | calls 11-16:   10.4 ms |  0.9x | plans: 0 custom, 0 generic
+  -> results/local/run3/read_n2048_no_prepare_20261216T101351Z.json
+
+=== idx_source_freq_time: Proposed index from README  [lcb_n2048_e8f7f8a9_d9a810fd]
+  get_instrument_lightcurve   calls 1-10:    2.4 ms | calls 11-16:    1.6 ms |  0.7x | plans: 45 custom, 54 generic
+  get_frequency_lightcurve    calls 1-10:    6.5 ms | calls 11-16:    5.5 ms |  0.8x | plans: 45 custom, 54 generic
+  Plan of get_instrument_lightcurve on its next call:
+    Aggregate  (cost=627.91..627.92 rows=1 width=370) (actual time=0.663..0.663 rows=1.00 loops=1)
+      Buffers: shared hit=2918
+      ->  Limit  (cost=0.56..627.46 rows=12 width=156) (actual time=0.008..0.593 rows=365.00 loops=1)
+            Buffers: shared hit=2918
+            ->  Index Scan using idx_flux_source_freq_time on flux_measurements  (cost=0.56..6374.03 rows=122 width=156) (actual time=0.008..0.582 rows=365.00 loops=1)
+                  Index Cond: ((source_id = $1) AND (frequency = $3))
+                  Filter: ((module = $2) AND (assignment = ANY ('{0,2,4}'::bigint[])))
+                  Rows Removed by Filter: 2555
+                  Index Searches: 1
+                  Buffers: shared hit=2918
+    Planning:
+      Buffers: shared hit=4 read=1
+    Planning Time: 0.038 ms
+    Execution Time: 0.682 ms
+  -> results/local/run3/read_n2048_idx_source_freq_time_20261216T101354Z.json
+
+=== replace_source_id_idx: New index instead of idx_flux_source_id, which is its prefix  [lcb_n2048_e8f7f8a9_ee5a4e7c]
+  get_instrument_lightcurve   calls 1-10:    2.7 ms | calls 11-16:    1.7 ms |  0.6x | plans: 45 custom, 54 generic
+  get_frequency_lightcurve    calls 1-10:    6.5 ms | calls 11-16:    5.4 ms |  0.8x | plans: 45 custom, 54 generic
+  Plan of get_instrument_lightcurve on its next call:
+    Aggregate  (cost=627.91..627.92 rows=1 width=370) (actual time=0.734..0.734 rows=1.00 loops=1)
+      Buffers: shared hit=2918
+      ->  Limit  (cost=0.56..627.46 rows=12 width=156) (actual time=0.013..0.654 rows=365.00 loops=1)
+            Buffers: shared hit=2918
+            ->  Index Scan using idx_flux_source_freq_time on flux_measurements  (cost=0.56..6374.03 rows=122 width=156) (actual time=0.012..0.641 rows=365.00 loops=1)
+                  Index Cond: ((source_id = $1) AND (frequency = $3))
+                  Filter: ((module = $2) AND (assignment = ANY ('{0,2,4}'::bigint[])))
+                  Rows Removed by Filter: 2555
+                  Index Searches: 1
+                  Buffers: shared hit=2918
+    Planning:
+      Buffers: shared hit=4 read=1
+    Planning Time: 0.055 ms
+    Execution Time: 0.758 ms
+  -> results/local/run3/read_n2048_replace_source_id_idx_20261216T101355Z.json
+
+=== idx_source_freq_time_at_load: Proposed index present from the first day, grown like the others  [lcb_n2048_e8f7f8a9_51abef58]
+  get_instrument_lightcurve   calls 1-10:    2.2 ms | calls 11-16:    1.5 ms |  0.7x | plans: 45 custom, 54 generic
+  get_frequency_lightcurve    calls 1-10:    6.3 ms | calls 11-16:    5.2 ms |  0.8x | plans: 45 custom, 54 generic
+  Plan of get_instrument_lightcurve on its next call:
+    Aggregate  (cost=628.66..628.67 rows=1 width=370) (actual time=0.757..0.757 rows=1.00 loops=1)
+      Buffers: shared hit=2921
+      ->  Limit  (cost=0.56..628.22 rows=12 width=156) (actual time=0.009..0.682 rows=365.00 loops=1)
+            Buffers: shared hit=2921
+            ->  Index Scan using idx_flux_source_freq_time on flux_measurements  (cost=0.56..6381.70 rows=122 width=156) (actual time=0.009..0.670 rows=365.00 loops=1)
+                  Index Cond: ((source_id = $1) AND (frequency = $3))
+                  Filter: ((module = $2) AND (assignment = ANY ('{0,2,4}'::bigint[])))
+                  Rows Removed by Filter: 2555
+                  Index Searches: 1
+                  Buffers: shared hit=2921
+    Planning:
+      Buffers: shared hit=4 read=1
+    Planning Time: 0.036 ms
+    Execution Time: 0.779 ms
+  -> results/local/run3/read_n2048_idx_source_freq_time_at_load_20261216T101357Z.json
+
+##### summary (median ms, calls before -> after the plan switch)
+scenario                            n        instrument         frequency  index MB
+baseline                          100     4.8 ->   42.7     9.8 ->   73.5        52
+force_custom_plan                 100     4.4 ->    4.3    10.0 ->    8.4        52
+no_prepare                        100     4.4 ->    4.4     9.3 ->    8.5        52
+idx_source_freq_time              100     2.4 ->    1.6     6.5 ->    5.3        68
+replace_source_id_idx             100     2.2 ->    1.5     6.6 ->    5.7        61
+idx_source_freq_time_at_load      100     2.5 ->    1.7     6.6 ->    5.9        78
+baseline                         2048     5.8 ->    5.8    10.6 ->   11.3       990
+force_custom_plan                2048     5.9 ->    5.5     9.5 ->    9.9       990
+no_prepare                       2048     5.7 ->    5.3    11.4 ->   10.4       990
+idx_source_freq_time             2048     2.4 ->    1.6     6.5 ->    5.5      1317
+replace_source_id_idx            2048     2.7 ->    1.7     6.5 ->    5.4      1189
+idx_source_freq_time_at_load     2048     2.2 ->    1.5     6.3 ->    5.2      1542
+=== write n100 Wed Dec 16 02:13:57 PST 2026
+skipping force_custom_plan: same database as baseline
+skipping no_prepare: same database as baseline
+copying lcb_n100_e8f7f8a9 (baseline) ...
+copying lcb_n100_e8f7f8a9_d9a810fd (idx_source_freq_time) ...
+copying lcb_n100_e8f7f8a9_ee5a4e7c (replace_source_id_idx) ...
+copying lcb_n100_e8f7f8a9_51abef58 (idx_source_freq_time_at_load) ...
+2,600 rows per day, mode=json
+ day                 baseline    idx_source_freq_time   replace_source_id_idx  idx_source_freq_time_a
+   1                    57 ms                   64 ms                   74 ms                   57 ms
+   2                    59 ms                   60 ms                   75 ms                   83 ms
+   3                    66 ms                   57 ms                   58 ms                   79 ms
+   4                    50 ms                   57 ms                   60 ms                   56 ms
+   5                    62 ms                   66 ms                   56 ms                   60 ms
+   6                    62 ms                   64 ms                   69 ms                   60 ms
+   7                    60 ms                   81 ms                   93 ms                   60 ms
+   8                    56 ms                   61 ms                   65 ms                   60 ms
+   9                    60 ms                   62 ms                   61 ms                   71 ms
+  10                    64 ms                   67 ms                   77 ms                   61 ms
+  11                    59 ms                   65 ms                   60 ms                   58 ms
+  12                    54 ms                   63 ms                   60 ms                   61 ms
+  13                    57 ms                   71 ms                   59 ms                   61 ms
+  14                    55 ms                   63 ms                   63 ms                   63 ms
+  15                    53 ms                   71 ms                   59 ms                   58 ms
+  16                    61 ms                   60 ms                   69 ms                   61 ms
+  17                    58 ms                   58 ms                   57 ms                   65 ms
+  18                    56 ms                   66 ms                   59 ms                   69 ms
+  19                    63 ms                   62 ms                   59 ms                   60 ms
+  20                    52 ms                   63 ms                   63 ms                   60 ms
+
+median per day
+  baseline                             58 ms     +0%
+  idx_source_freq_time                 63 ms     +9%
+  replace_source_id_idx                61 ms     +4%
+  idx_source_freq_time_at_load         61 ms     +4%
+  -> results/local/run3/write_n100_multi_20261216T101407Z.json
+=== write n2048 Wed Dec 16 02:14:07 PST 2026
+skipping force_custom_plan: same database as baseline
+skipping no_prepare: same database as baseline
+copying lcb_n2048_e8f7f8a9 (baseline) ...
+copying lcb_n2048_e8f7f8a9_d9a810fd (idx_source_freq_time) ...
+copying lcb_n2048_e8f7f8a9_ee5a4e7c (replace_source_id_idx) ...
+copying lcb_n2048_e8f7f8a9_51abef58 (idx_source_freq_time_at_load) ...
+53,248 rows per day, mode=json
+ day                 baseline    idx_source_freq_time   replace_source_id_idx  idx_source_freq_time_a
+   1                  4217 ms                 3716 ms                 3972 ms                 3073 ms
+   2                  3489 ms                 3950 ms                 3816 ms                 2966 ms
+   3                  3195 ms                 4383 ms                 3983 ms                 2925 ms
+   4                  3018 ms                 4188 ms                 3954 ms                 3289 ms
+   5                  2957 ms                 3730 ms                 3884 ms                 3035 ms
+   6                  2869 ms                 3917 ms                 3512 ms                 4074 ms
+   7                  2611 ms                 4614 ms                 4371 ms                 3641 ms
+   8                  2706 ms                 4130 ms                 3812 ms                 3841 ms
+   9                  3105 ms                 3396 ms                 4730 ms                 3162 ms
+  10                  3095 ms                 4491 ms                 4085 ms                 3073 ms
+  11                  2878 ms                 4070 ms                 3930 ms                 2960 ms
+  12                  2827 ms                 4018 ms                 3368 ms                 3798 ms
+  13                  3270 ms                 3894 ms                 3634 ms                 2829 ms
+  14                  3070 ms                 3820 ms                 3656 ms                 2943 ms
+  15                  3291 ms                 4135 ms                 3948 ms                 3376 ms
+  16                  3357 ms                 3970 ms                 3615 ms                 3752 ms
+  17                  3357 ms                 4030 ms                 4517 ms                 3118 ms
+  18                  3281 ms                 4266 ms                 4150 ms                 3146 ms
+  19                  3135 ms                 3926 ms                 3746 ms                 2922 ms
+  20                  3200 ms                 3639 ms                 3910 ms                 3862 ms
+
+median per day
+  baseline                           3120 ms     +0%
+  idx_source_freq_time               3994 ms    +28%
+  replace_source_id_idx              3920 ms    +26%
+  idx_source_freq_time_at_load       3132 ms     +0%
+  -> results/local/run3/write_n2048_multi_20261216T102046Z.json
+=== all done Wed Dec 16 02:20:46 PST 2026

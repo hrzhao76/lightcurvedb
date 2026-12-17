@@ -1,0 +1,91 @@
+# Planner scenarios for repro_slow_lightcurve.py and bench_write_index.py.
+#
+# Each [[scenario]] runs the repo's own lightcurve functions against the same
+# frozen data. A scenario can change the database (setup_sql, applied once to a
+# copy) and/or the connection (settings, prepare_threshold).
+#
+#   name               unique; used on the command line and in result files
+#   description        free text
+#   setup_sql          list of SQL statements run once on a copy of the data
+#   analyze            ANALYZE after setup_sql (needed for CREATE STATISTICS);
+#                      default false, so the copy keeps the original statistics
+#   settings           session settings, sent as `-c name=value`
+#   prepare_threshold  psycopg's prepare_threshold: int (default 5) or "none"
+#   at_load            true: run setup_sql on the empty tables, then load the
+#                      data (own full load; indexes grow as in production)
+
+[run]
+n_object = [100]        # data sizes; 2048 takes ~12 min to load and ~9 GB
+calls = 16              # calls per function per connection
+fast_calls = 10         # 5 unprepared + 5 prepared custom plans, before the switch
+repeats = 3             # fresh connections per function, to see the noise
+n_sources = 3           # sources queried, first N by name
+write_days = 20         # bench_write_index.py: days written per scenario
+write_mode = "json"     # bench_write_index.py: json | csv | unnest
+cold_samples = 5        # cold_cache.py: timed cold calls per function and case
+
+[[scenario]]
+name = "baseline"
+description = "Repo as it is now"
+
+[[scenario]]
+name = "force_custom_plan"
+description = "Never use the generic plan"
+settings = { plan_cache_mode = "force_custom_plan" }
+
+[[scenario]]
+name = "no_prepare"
+description = "psycopg never prepares, so there is never a generic plan"
+prepare_threshold = "none"
+
+[[scenario]]
+name = "idx_source_freq_time"
+description = "Proposed index from README"
+setup_sql = [
+  "CREATE INDEX idx_flux_source_freq_time ON flux_measurements (source_id, frequency, time)",
+]
+
+[[scenario]]
+name = "idx_source_module_freq_time"
+description = "Also put module in the index, so it is no longer a Filter"
+setup_sql = [
+  "CREATE INDEX idx_flux_source_module_freq_time ON flux_measurements (source_id, module, frequency, time)",
+]
+
+[[scenario]]
+name = "both_new_indexes"
+description = "One index per lightcurve function"
+setup_sql = [
+  "CREATE INDEX idx_flux_source_freq_time ON flux_measurements (source_id, frequency, time)",
+  "CREATE INDEX idx_flux_source_module_freq_time ON flux_measurements (source_id, module, frequency, time)",
+]
+
+[[scenario]]
+name = "ext_stats_module_freq"
+description = "Tell the planner that module and frequency are not independent"
+setup_sql = [
+  "CREATE STATISTICS flux_module_freq (ndistinct, dependencies, mcv) ON module, frequency FROM flux_measurements",
+]
+analyze = true
+
+[[scenario]]
+name = "analyze_only"
+description = "Control for ext_stats_module_freq: re-ANALYZE alone, nothing else"
+setup_sql = ["SELECT 'analyze only'"]
+analyze = true
+
+[[scenario]]
+name = "replace_source_id_idx"
+description = "New index instead of idx_flux_source_id, which is its prefix"
+setup_sql = [
+  "CREATE INDEX idx_flux_source_freq_time ON flux_measurements (source_id, frequency, time)",
+  "DROP INDEX idx_flux_source_id",
+]
+
+[[scenario]]
+name = "idx_source_freq_time_at_load"
+description = "Proposed index present from the first day, grown like the others"
+setup_sql = [
+  "CREATE INDEX idx_flux_source_freq_time ON flux_measurements (source_id, frequency, time)",
+]
+at_load = true

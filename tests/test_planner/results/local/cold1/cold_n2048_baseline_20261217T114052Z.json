@@ -1,0 +1,244 @@
+{
+  "kind": "cold",
+  "scenario": "baseline",
+  "scenario_def": {
+    "name": "baseline",
+    "description": "Repo as it is now",
+    "setup_sql": [],
+    "analyze": false,
+    "settings": {},
+    "prepare_threshold": 5,
+    "at_load": false
+  },
+  "n_object": 2048,
+  "database": "lcb_n2048_e8f7f8a9",
+  "os_cache": "drop_caches command",
+  "meta": {
+    "started_at": "2026-12-17T11:40:52.357765+00:00",
+    "host": "local",
+    "machine": "arm64",
+    "cpus": 12,
+    "python": "3.13.5",
+    "git_sha": "3086eef",
+    "image": null,
+    "node": null,
+    "data_fingerprint": "e8f7f8a9"
+  },
+  "server": {
+    "version": "PostgreSQL 18.7 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "settings": {
+      "default_statistics_target": "100",
+      "effective_cache_size": "524288",
+      "jit": "on",
+      "max_parallel_workers_per_gather": "2",
+      "plan_cache_mode": "auto",
+      "random_page_cost": "4",
+      "shared_buffers": "16384",
+      "work_mem": "4096"
+    }
+  },
+  "summary": {
+    "get_instrument_lightcurve": {
+      "first": {
+        "median_ms": 35.035000182688236,
+        "median_reads": 9212,
+        "median_read_ms": 19.813999999998487,
+        "generic_plans": 0,
+        "samples": 5
+      },
+      "11th": {
+        "median_ms": 29.06608395278454,
+        "median_reads": 9090,
+        "median_read_ms": 15.481999999999971,
+        "generic_plans": 0,
+        "samples": 5
+      }
+    },
+    "get_frequency_lightcurve": {
+      "first": {
+        "median_ms": 38.88708259910345,
+        "median_reads": 9211,
+        "median_read_ms": 19.39300000000003,
+        "generic_plans": 0,
+        "samples": 5
+      },
+      "11th": {
+        "median_ms": 31.502291560173035,
+        "median_reads": 9090,
+        "median_read_ms": 13.67699999999968,
+        "generic_plans": 5,
+        "samples": 5
+      }
+    }
+  },
+  "runs": {
+    "get_instrument_lightcurve/first": [
+      {
+        "source_id": "06b222fc-32f9-765b-8000-347a84fa9a82",
+        "ms": 62.16354202479124,
+        "reads": 9194,
+        "read_ms": 38.66100000000006,
+        "hits": 374,
+        "plan": "custom"
+      },
+      {
+        "source_id": "06b222fc-32f9-7778-8000-dd0a7dfce405",
+        "ms": 35.035000182688236,
+        "reads": 9210,
+        "read_ms": 19.813999999998487,
+        "hits": 374,
+        "plan": "custom"
+      },
+      {
+        "source_id": "06b222fc-32f9-7841-8000-5140c7d0f299",
+        "ms": 30.48283327370882,
+        "reads": 9212,
+        "read_ms": 15.743000000002212,
+        "hits": 374,
+        "plan": "custom"
+      },
+      {
+        "source_id": "06b222fc-32f9-791b-8000-f371f1e9134b",
+        "ms": 31.982041895389557,
+        "reads": 9263,
+        "read_ms": 15.564000000002125,
+        "hits": 374,
+        "plan": "custom"
+      },
+      {
+        "source_id": "06b222fc-32f9-79e5-8000-ccaefdebf4d9",
+        "ms": 35.30870843678713,
+        "reads": 9243,
+        "read_ms": 19.85399999999936,
+        "hits": 374,
+        "plan": "custom"
+      }
+    ],
+    "get_instrument_lightcurve/11th": [
+      {
+        "source_id": "06b222fc-32f9-765b-8000-347a84fa9a82",
+        "ms": 26.283208280801773,
+        "reads": 9072,
+        "read_ms": 13.621999999999389,
+        "hits": 0,
+        "plan": "custom"
+      },
+      {
+        "source_id": "06b222fc-32f9-7778-8000-dd0a7dfce405",
+        "ms": 29.87545821815729,
+        "reads": 9088,
+        "read_ms": 15.505999999997584,
+        "hits": 0,
+        "plan": "custom"
+      },
+      {
+        "source_id": "06b222fc-32f9-7841-8000-5140c7d0f299",
+        "ms": 28.144000098109245,
+        "reads": 9090,
+        "read_ms": 13.96900000000096,
+        "hits": 0,
+        "plan": "custom"
+      },
+      {
+        "source_id": "06b222fc-32f9-791b-8000-f371f1e9134b",
+        "ms": 30.913124792277813,
+        "reads": 9141,
+        "read_ms": 16.222999999998137,
+        "hits": 0,
+        "plan": "custom"
+      },
+      {
+        "source_id": "06b222fc-32f9-79e5-8000-ccaefdebf4d9",
+        "ms": 29.06608395278454,
+        "reads": 9121,
+        "read_ms": 15.481999999999971,
+        "hits": 0,
+        "plan": "custom"
+      }
+    ],
+    "get_frequency_lightcurve/first": [
+      {
+        "source_id": "06b222fc-32f9-765b-8000-347a84fa9a82",
+        "ms": 37.545415572822094,
+        "reads": 9193,
+        "read_ms": 18.27799999999843,
+        "hits": 361,
+        "plan": "custom"
+      },
+      {
+        "source_id": "06b222fc-32f9-7778-8000-dd0a7dfce405",
+        "ms": 36.44154034554958,
+        "reads": 9209,
+        "read_ms": 17.687000000001717,
+        "hits": 361,
+        "plan": "custom"
+      },
+      {
+        "source_id": "06b222fc-32f9-7841-8000-5140c7d0f299",
+        "ms": 38.88708259910345,
+        "reads": 9211,
+        "read_ms": 19.39300000000003,
+        "hits": 361,
+        "plan": "custom"
+      },
+      {
+        "source_id": "06b222fc-32f9-791b-8000-f371f1e9134b",
+        "ms": 42.258416302502155,
+        "reads": 9262,
+        "read_ms": 22.42000000000189,
+        "hits": 361,
+        "plan": "custom"
+      },
+      {
+        "source_id": "06b222fc-32f9-79e5-8000-ccaefdebf4d9",
+        "ms": 44.55995839089155,
+        "reads": 9242,
+        "read_ms": 23.73400000000038,
+        "hits": 361,
+        "plan": "custom"
+      }
+    ],
+    "get_frequency_lightcurve/11th": [
+      {
+        "source_id": "06b222fc-32f9-765b-8000-347a84fa9a82",
+        "ms": 31.502291560173035,
+        "reads": 9072,
+        "read_ms": 12.705999999998312,
+        "hits": 0,
+        "plan": "generic"
+      },
+      {
+        "source_id": "06b222fc-32f9-7778-8000-dd0a7dfce405",
+        "ms": 30.645208433270454,
+        "reads": 9088,
+        "read_ms": 13.67699999999968,
+        "hits": 0,
+        "plan": "generic"
+      },
+      {
+        "source_id": "06b222fc-32f9-7841-8000-5140c7d0f299",
+        "ms": 33.212040551006794,
+        "reads": 9090,
+        "read_ms": 13.739999999997963,
+        "hits": 0,
+        "plan": "generic"
+      },
+      {
+        "source_id": "06b222fc-32f9-791b-8000-f371f1e9134b",
+        "ms": 35.46691685914993,
+        "reads": 9141,
+        "read_ms": 16.45499999999811,
+        "hits": 0,
+        "plan": "generic"
+      },
+      {
+        "source_id": "06b222fc-32f9-79e5-8000-ccaefdebf4d9",
+        "ms": 30.859041959047318,
+        "reads": 9121,
+        "read_ms": 13.58100000000195,
+        "hits": 0,
+        "plan": "generic"
+      }
+    ]
+  }
+}

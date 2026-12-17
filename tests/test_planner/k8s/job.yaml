@@ -1,0 +1,125 @@
+# Planner benchmark Job for NERSC Spin (Kubernetes 1.25: no native sidecars).
+#
+# One pod, two containers sharing localhost and /shared:
+#   postgres  official image, data on a node-local emptyDir, listens on
+#             127.0.0.1 only; stops itself once the bench writes /shared/done
+#   bench     the lcdb-planner-bench image: load -> test -> write -> cold,
+#             JSON results on the lcb-results PVC; reads the Postgres data
+#             volume (read-only) to empty the page cache in the cold step
+#
+# Submit with ./submit.sh, not kubectl apply: it fills in __IMAGE__, refreshes
+# the ConfigMaps and uses generateName so every run is a new Job.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: lcb-planner-
+  labels:
+    app: lcb-planner-bench
+spec:
+  backoffLimit: 0                    # a benchmark that failed should not re-run
+  activeDeadlineSeconds: 21600       # 6 h, n_object=2048 loads in ~12 min
+  ttlSecondsAfterFinished: 604800    # keep the finished pod (and logs) 7 days
+  template:
+    metadata:
+      labels:
+        app: lcb-planner-bench
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 10001               # makes the volumes writable for the bench user
+        supplementalGroups: [70]     # the postgres group: bench can read the data files (cold step)
+      volumes:
+        - name: pgdata               # node-local, fresh every run: no stale data
+          emptyDir:
+            sizeLimit: 40Gi          # n=2048 + scenario copies: ~25 GB
+        - name: dshm                 # parallel queries need more than 64 MB of /dev/shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Gi
+        - name: shared
+          emptyDir: {}
+        - name: scripts
+          configMap:
+            name: lcb-scripts
+            defaultMode: 0555
+        - name: scenarios
+          configMap:
+            name: lcb-scenarios
+        - name: results
+          persistentVolumeClaim:
+            claimName: lcb-results
+      containers:
+        - name: postgres
+          image: postgres:18-alpine
+          command: ["sh", "/scripts/postgres-sidecar.sh"]
+          env:
+            - name: POSTGRES_HOST_AUTH_METHOD
+              value: trust           # localhost only, see postgres-sidecar.sh
+            - name: POSTGRES_INITDB_ARGS
+              value: --allow-group-access   # data files group-readable (fsGroup), for the cold step
+            - name: POSTGRES_EXTRA_ARGS
+              value: ""              # e.g. "-c shared_buffers=1GB"; recorded in the results
+            - name: DONE_FILE
+              value: /shared/done
+          securityContext:
+            runAsUser: 70            # the postgres user of the alpine image
+            runAsGroup: 70
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:                 # requests == limits: Guaranteed QoS, steadier timings
+            requests: {cpu: "2", memory: 4Gi}
+            limits: {cpu: "2", memory: 4Gi}
+          volumeMounts:
+            - {name: pgdata, mountPath: /var/lib/postgresql}  # PG 18 image layout
+            - {name: dshm, mountPath: /dev/shm}
+            - {name: shared, mountPath: /shared}
+            - {name: scripts, mountPath: /scripts}
+
+        - name: bench
+          image: __IMAGE__
+          imagePullPolicy: Always
+          env:
+            - name: LCB_URL
+              value: postgresql://postgres@127.0.0.1:5432/postgres
+            - name: LCB_SCENARIOS
+              value: /config/scenarios.toml
+            - name: LCB_STEPS
+              value: "load test write cold"
+            - name: LCB_SCENARIO     # empty: every scenario in scenarios.toml
+              value: ""
+            - name: LCB_N_OBJECT     # empty: [run].n_object from scenarios.toml
+              value: ""
+            - name: LCB_HOLD         # "1": stay up after the run for kubectl exec
+              value: "0"
+            - name: LCB_DONE_FILE
+              value: /shared/done
+            - name: LCB_WAIT_SECONDS
+              value: "600"
+            - name: LCB_PGDATA       # cold step: fadvise the data files out of the page cache
+              value: /pgvol/18/docker
+            - name: LCB_IMAGE
+              value: __IMAGE__
+            - name: LCB_RUN_ID       # results go to /results/<job name>/
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['job-name']
+            - name: LCB_NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          securityContext:
+            runAsUser: 10001
+            runAsGroup: 10001
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests: {cpu: "1", memory: 2Gi}
+            limits: {cpu: "1", memory: 2Gi}
+          volumeMounts:
+            - {name: shared, mountPath: /shared}
+            - {name: pgdata, mountPath: /pgvol, readOnly: true}
+            - {name: scenarios, mountPath: /config}
+            - {name: results, mountPath: /results}
