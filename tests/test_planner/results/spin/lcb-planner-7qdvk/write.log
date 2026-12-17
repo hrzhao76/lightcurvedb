@@ -1,0 +1,70 @@
+skipping force_custom_plan: same database as baseline
+skipping no_prepare: same database as baseline
+copying lcb_n100_e8f7f8a9 (baseline) ...
+copying lcb_n100_e8f7f8a9_d9a810fd (idx_source_freq_time) ...
+copying lcb_n100_e8f7f8a9_ee5a4e7c (replace_source_id_idx) ...
+copying lcb_n100_e8f7f8a9_51abef58 (idx_source_freq_time_at_load) ...
+2,600 rows per day, mode=json
+ day                 baseline    idx_source_freq_time   replace_source_id_idx  idx_source_freq_time_a
+   1                   399 ms                  388 ms                  440 ms                  277 ms
+   2                   207 ms                  342 ms                  295 ms                  206 ms
+   3                   181 ms                  227 ms                  274 ms                  223 ms
+   4                   171 ms                  200 ms                  215 ms                  296 ms
+   5                   183 ms                  186 ms                  198 ms                  247 ms
+   6                   204 ms                  219 ms                  186 ms                  223 ms
+   7                   176 ms                  291 ms                  248 ms                  200 ms
+   8                   165 ms                  233 ms                  216 ms                  230 ms
+   9                   200 ms                  196 ms                  174 ms                  195 ms
+  10                   176 ms                  284 ms                  240 ms                  179 ms
+  11                   163 ms                  263 ms                  234 ms                  184 ms
+  12                   163 ms                  193 ms                  177 ms                  202 ms
+  13                   184 ms                  177 ms                  173 ms                  204 ms
+  14                   175 ms                  189 ms                  175 ms                  191 ms
+  15                   178 ms                  183 ms                  192 ms                  179 ms
+  16                   160 ms                  187 ms                  188 ms                  201 ms
+  17                   188 ms                  195 ms                  205 ms                  185 ms
+  18                   175 ms                  309 ms                  215 ms                  178 ms
+  19                   163 ms                  196 ms                  187 ms                  176 ms
+  20                   160 ms                  182 ms                  180 ms                  189 ms
+
+median per day
+  baseline                            176 ms     +0%
+  idx_source_freq_time                198 ms    +13%
+  replace_source_id_idx               202 ms    +15%
+  idx_source_freq_time_at_load        200 ms    +14%
+  -> /results/lcb-planner-7qdvk/write_n100_multi_20261217T144259Z.json
+skipping force_custom_plan: same database as baseline
+skipping no_prepare: same database as baseline
+copying lcb_n2048_e8f7f8a9 (baseline) ...
+copying lcb_n2048_e8f7f8a9_d9a810fd (idx_source_freq_time) ...
+copying lcb_n2048_e8f7f8a9_ee5a4e7c (replace_source_id_idx) ...
+copying lcb_n2048_e8f7f8a9_51abef58 (idx_source_freq_time_at_load) ...
+53,248 rows per day, mode=json
+ day                 baseline    idx_source_freq_time   replace_source_id_idx  idx_source_freq_time_a
+   1                 32543 ms                34794 ms                34345 ms                34879 ms
+   2                 36685 ms                36377 ms                30956 ms                27143 ms
+   3                 25141 ms                24808 ms                22628 ms                28107 ms
+   4                 11786 ms                16939 ms                16879 ms                34836 ms
+   5                 29307 ms                12748 ms                23541 ms                15294 ms
+   6                 12411 ms                37167 ms                11650 ms                16575 ms
+   7                 16116 ms                20173 ms                38152 ms                11266 ms
+   8                 10497 ms                14697 ms                13912 ms                28811 ms
+   9                 18645 ms                12559 ms                13212 ms                12060 ms
+  10                 11270 ms                34063 ms                12142 ms                16814 ms
+  11                 16288 ms                14980 ms                27922 ms                12263 ms
+  12                 11357 ms                22345 ms                26594 ms                42222 ms
+  13                 47322 ms                11704 ms                14367 ms                21535 ms
+  14                 20691 ms                81476 ms                11219 ms                15507 ms
+  15                 19247 ms                21350 ms                70502 ms                17993 ms
+  16                 22669 ms                29228 ms                30369 ms                61444 ms
+  17                 58710 ms                19197 ms                37757 ms                37955 ms
+  18                 27889 ms                36549 ms                22922 ms                15593 ms
+  19                 13187 ms                17381 ms                29301 ms                11178 ms
+  20                  9882 ms                13500 ms                11085 ms                27199 ms
+
+median per day
+  baseline                          18946 ms     +0%
+  idx_source_freq_time              20762 ms    +10%
+  replace_source_id_idx             23231 ms    +23%
+  idx_source_freq_time_at_load      19764 ms     +4%
+  -> /results/lcb-planner-7qdvk/write_n2048_multi_20261217T152221Z.json

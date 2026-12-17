@@ -1,0 +1,64 @@
+[lcb_n100_e8f7f8a9] loading 949,000 measurements ...
+  day 0/365
+  day 30/365
+  day 60/365
+  day 90/365
+  day 120/365
+  day 150/365
+  day 180/365
+  day 210/365
+  day 240/365
+  day 270/365
+  day 300/365
+  day 330/365
+  day 360/365
+[lcb_n100_e8f7f8a9] frozen, 120 s
+[lcb_n100_e8f7f8a9_d9a810fd] built for scenario idx_source_freq_time
+[lcb_n100_e8f7f8a9_ee5a4e7c] built for scenario replace_source_id_idx
+[lcb_n100_e8f7f8a9_51abef58] loading 949,000 measurements ...
+  day 0/365
+  day 30/365
+  day 60/365
+  day 90/365
+  day 120/365
+  day 150/365
+  day 180/365
+  day 210/365
+  day 240/365
+  day 270/365
+  day 300/365
+  day 330/365
+  day 360/365
+[lcb_n100_e8f7f8a9_51abef58] frozen, 117 s
+[lcb_n2048_e8f7f8a9] loading 19,435,520 measurements ...
+  day 0/365
+  day 30/365
+  day 60/365
+  day 90/365
+  day 120/365
+  day 150/365
+  day 180/365
+  day 210/365
+  day 240/365
+  day 270/365
+  day 300/365
+  day 330/365
+  day 360/365
+[lcb_n2048_e8f7f8a9] frozen, 3428 s
+[lcb_n2048_e8f7f8a9_d9a810fd] built for scenario idx_source_freq_time
+[lcb_n2048_e8f7f8a9_ee5a4e7c] built for scenario replace_source_id_idx
+[lcb_n2048_e8f7f8a9_51abef58] loading 19,435,520 measurements ...
+  day 0/365
+  day 30/365
+  day 60/365
+  day 90/365
+  day 120/365
+  day 150/365
+  day 180/365
+  day 210/365
+  day 240/365
+  day 270/365
+  day 300/365
+  day 330/365
+  day 360/365
+[lcb_n2048_e8f7f8a9_51abef58] frozen, 4021 s

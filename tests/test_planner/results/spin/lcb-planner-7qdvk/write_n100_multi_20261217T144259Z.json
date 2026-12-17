@@ -1,0 +1,212 @@
+{
+  "kind": "write",
+  "scenario": "multi",
+  "scenarios": [
+    {
+      "name": "baseline",
+      "description": "Repo as it is now",
+      "setup_sql": [],
+      "analyze": false,
+      "settings": {},
+      "prepare_threshold": 5,
+      "at_load": false
+    },
+    {
+      "name": "idx_source_freq_time",
+      "description": "Proposed index from README",
+      "setup_sql": [
+        "CREATE INDEX idx_flux_source_freq_time ON flux_measurements (source_id, frequency, time)"
+      ],
+      "analyze": false,
+      "settings": {},
+      "prepare_threshold": 5,
+      "at_load": false
+    },
+    {
+      "name": "replace_source_id_idx",
+      "description": "New index instead of idx_flux_source_id, which is its prefix",
+      "setup_sql": [
+        "CREATE INDEX idx_flux_source_freq_time ON flux_measurements (source_id, frequency, time)",
+        "DROP INDEX idx_flux_source_id"
+      ],
+      "analyze": false,
+      "settings": {},
+      "prepare_threshold": 5,
+      "at_load": false
+    },
+    {
+      "name": "idx_source_freq_time_at_load",
+      "description": "Proposed index present from the first day, grown like the others",
+      "setup_sql": [
+        "CREATE INDEX idx_flux_source_freq_time ON flux_measurements (source_id, frequency, time)"
+      ],
+      "analyze": false,
+      "settings": {},
+      "prepare_threshold": 5,
+      "at_load": true
+    }
+  ],
+  "n_object": 100,
+  "days": 20,
+  "mode": "json",
+  "meta": {
+    "started_at": "2026-12-17T14:42:59.185269+00:00",
+    "host": "lcb-planner-7qdvk-cckc6",
+    "machine": "x86_64",
+    "cpus": 16,
+    "python": "3.12.16",
+    "git_sha": "a1e906d",
+    "image": "registry.nersc.gov/dseg/lcdb-planner-bench:6337acf",
+    "node": "rn-dev04",
+    "data_fingerprint": "e8f7f8a9"
+  },
+  "server": {
+    "version": "PostgreSQL 18.7 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "settings": {
+      "default_statistics_target": "100",
+      "effective_cache_size": "524288",
+      "jit": "on",
+      "max_parallel_workers_per_gather": "2",
+      "plan_cache_mode": "auto",
+      "random_page_cost": "4",
+      "shared_buffers": "16384",
+      "work_mem": "4096"
+    }
+  },
+  "relation_sizes_after": {
+    "baseline": {
+      "flux_measurements": 134782976,
+      "flux_measurements_pkey": 39411712,
+      "idx_flux_source_id": 6619136,
+      "idx_flux_time": 9560064
+    },
+    "idx_source_freq_time": {
+      "flux_measurements": 134782976,
+      "flux_measurements_pkey": 39403520,
+      "idx_flux_source_freq_time": 21684224,
+      "idx_flux_source_id": 6619136,
+      "idx_flux_time": 9560064
+    },
+    "replace_source_id_idx": {
+      "flux_measurements": 134782976,
+      "flux_measurements_pkey": 39370752,
+      "idx_flux_source_freq_time": 21684224,
+      "idx_flux_time": 9560064
+    },
+    "idx_source_freq_time_at_load": {
+      "flux_measurements": 134782976,
+      "flux_measurements_pkey": 39329792,
+      "idx_flux_source_freq_time": 29958144,
+      "idx_flux_source_id": 6619136,
+      "idx_flux_time": 9560064
+    }
+  },
+  "summary": {
+    "baseline": {
+      "median_ms": 175.96952250096365,
+      "vs_first": 0.0
+    },
+    "idx_source_freq_time": {
+      "median_ms": 197.99282199892332,
+      "vs_first": 0.12515405613968777
+    },
+    "replace_source_id_idx": {
+      "median_ms": 201.61250900127925,
+      "vs_first": 0.14572402161388576
+    },
+    "idx_source_freq_time_at_load": {
+      "median_ms": 200.48374150064774,
+      "vs_first": 0.1393094591113062
+    }
+  },
+  "ms": {
+    "baseline": [
+      399.0588550004759,
+      206.86211500287754,
+      180.88960999739356,
+      171.42521500500152,
+      182.5656950022676,
+      203.6072580012842,
+      175.75373500585556,
+      164.7540050034877,
+      200.23300500179175,
+      176.18530999607174,
+      163.4039609998581,
+      162.54898300394416,
+      183.61313299828907,
+      175.459377001971,
+      177.95408100209897,
+      160.45923400088213,
+      187.52930899790954,
+      174.92700799630256,
+      162.9511349965469,
+      160.03279100550571
+    ],
+    "idx_source_freq_time": [
+      388.3279180008685,
+      342.1312680002302,
+      226.52295499574393,
+      199.5578649948584,
+      185.87121800374007,
+      218.5660420000204,
+      291.2663969982532,
+      232.7896540009533,
+      196.42777900298825,
+      283.5368540036143,
+      262.88890699652256,
+      192.97286700020777,
+      176.78180200164206,
+      189.31128099939087,
+      182.64264699973864,
+      187.13898999703815,
+      194.94211900018854,
+      309.34083899774123,
+      196.12573399354005,
+      181.53305300074862
+    ],
+    "replace_source_id_idx": [
+      440.3625710037886,
+      294.80599900125526,
+      274.40784699865617,
+      214.74343899899395,
+      198.32301100541372,
+      185.8529239980271,
+      248.21152300137328,
+      215.65878899855306,
+      173.9600500004599,
+      239.80282300180988,
+      233.61280799872475,
+      176.784890005365,
+      173.19063700415427,
+      174.66811600024812,
+      191.6565069986973,
+      188.00767399807228,
+      204.90200699714478,
+      214.687118997972,
+      187.35962800565176,
+      179.62471300415928
+    ],
+    "idx_source_freq_time_at_load": [
+      277.2265840030741,
+      206.39922199916327,
+      222.99139499955345,
+      295.5845319957007,
+      246.59981900185812,
+      222.8348070057109,
+      199.5641199973761,
+      229.56380099640228,
+      194.54281000071205,
+      178.8261599940597,
+      183.59245600004215,
+      201.5368540014606,
+      203.51325700175948,
+      191.06888699752744,
+      179.35120699985418,
+      201.40336300391937,
+      184.7128959998372,
+      178.14076699869474,
+      175.91619700397132,
+      189.360721000412
+    ]
+  }
+}

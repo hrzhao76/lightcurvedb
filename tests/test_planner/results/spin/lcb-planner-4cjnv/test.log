@@ -1,0 +1,58 @@
+
+########## n_object = 100 ##########
+
+=== baseline: Repo as it is now  [lcb_n100_e8f7f8a9]
+  get_instrument_lightcurve   calls 1-10:   12.5 ms | calls 11-16:  159.4 ms | 12.7x | plans: 45 custom, 54 generic
+  get_frequency_lightcurve    calls 1-10:   31.9 ms | calls 11-16:  209.0 ms |  6.5x | plans: 45 custom, 54 generic
+  Plan of get_instrument_lightcurve on its next call:
+    Aggregate  (cost=4260.44..4260.45 rows=1 width=370) (actual time=163.005..180.631 rows=1.00 loops=1)
+      Buffers: shared hit=17016 read=4306 written=456
+      ->  Limit  (cost=1000.45..4259.99 rows=12 width=156) (actual time=161.435..179.898 rows=365.00 loops=1)
+            Buffers: shared hit=17016 read=4306 written=456
+            ->  Gather Merge  (cost=1000.45..34139.13 rows=122 width=156) (actual time=161.432..179.833 rows=365.00 loops=1)
+                  Workers Planned: 2
+                  Workers Launched: 2
+                  Buffers: shared hit=17016 read=4306 written=456
+                  ->  Parallel Index Scan Backward using idx_flux_time on flux_measurements  (cost=0.42..33125.03 rows=51 width=156) (actual time=0.507..99.777 rows=121.67 loops=3)
+                        Filter: ((source_id = $1) AND (module = $2) AND (frequency = $3) AND (assignment = ANY ('{0,2,4}'::bigint[])))
+                        Rows Removed by Filter: 316212
+                        Index Searches: 1
+                        Buffers: shared hit=17016 read=4306 written=456
+    Planning:
+      Buffers: shared read=5
+    Planning Time: 0.346 ms
+    Execution Time: 180.994 ms
+  -> /results/lcb-planner-4cjnv/read_n100_baseline_20261217T122830Z.json
+
+=== force_custom_plan: Never use the generic plan  [lcb_n100_e8f7f8a9]
+  get_instrument_lightcurve   calls 1-10:   13.2 ms | calls 11-16:   12.6 ms |  1.0x | plans: 99 custom, 0 generic
+  get_frequency_lightcurve    calls 1-10:   29.8 ms | calls 11-16:   31.1 ms |  1.0x | plans: 99 custom, 0 generic
+  Plan of get_instrument_lightcurve on its next call:
+    Aggregate  (cost=14310.23..14310.24 rows=1 width=370) (actual time=9.383..9.385 rows=1.00 loops=1)
+      Buffers: shared hit=7214
+      ->  Limit  (cost=14302.10..14302.64 rows=216 width=156) (actual time=9.019..9.062 rows=365.00 loops=1)
+            Buffers: shared hit=7214
+            ->  Sort  (cost=14302.10..14302.64 rows=216 width=156) (actual time=9.018..9.036 rows=365.00 loops=1)
+                  Sort Key: flux_measurements."time"
+                  Sort Method: quicksort  Memory: 73kB
+                  Buffers: shared hit=7214
+                  ->  Bitmap Heap Scan on flux_measurements  (cost=101.28..14293.73 rows=216 width=156) (actual time=3.795..8.751 rows=365.00 loops=1)
+                        Recheck Cond: (source_id = '06b23d4d-a4c9-7a45-8000-16beea73528e'::uuid)
+                        Filter: ((module = 'i1'::text) AND (frequency = '90'::smallint) AND (assignment = ANY ('{0,2,4}'::bigint[])))
+                        Rows Removed by Filter: 9125
+                        Heap Blocks: exact=7204
+                        Buffers: shared hit=7214
+                        ->  Bitmap Index Scan on idx_flux_source_id  (cost=0.00..101.23 rows=9174 width=0) (actual time=2.596..2.596 rows=9490.00 loops=1)
+                              Index Cond: (source_id = '06b23d4d-a4c9-7a45-8000-16beea73528e'::uuid)
+                              Index Searches: 1
+                              Buffers: shared hit=10
+    Planning:
+      Buffers: shared hit=4 read=1
+    Planning Time: 0.496 ms
+    Execution Time: 9.736 ms
+  -> /results/lcb-planner-4cjnv/read_n100_force_custom_plan_20261217T122837Z.json
+
+##### summary (median ms, calls before -> after the plan switch)
+scenario                            n        instrument         frequency  index MB
+baseline                          100    12.5 ->  159.4    31.9 ->  209.0        52
+force_custom_plan                 100    13.2 ->   12.6    29.8 ->   31.1        52

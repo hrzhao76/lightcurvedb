@@ -1,0 +1,16 @@
+
+########## n_object = 100 ##########
+
+=== baseline (cold, OS cache: posix_fadvise)  [lcb_n100_e8f7f8a9]
+  get_instrument_lightcurve   first:    619.9 ms |    4062 pages read in   573.3 ms (141.1 us/page) | 0/5 generic
+  get_instrument_lightcurve    11th:    313.8 ms |   16739 pages read in   368.3 ms ( 22.0 us/page) | 5/5 generic
+  get_frequency_lightcurve    first:   1128.8 ms |    4064 pages read in  1059.9 ms (260.8 us/page) | 0/5 generic
+  get_frequency_lightcurve     11th:    754.1 ms |   16655 pages read in   569.9 ms ( 34.2 us/page) | 5/5 generic
+  -> /results/lcb-planner-4cjnv/cold_n100_baseline_20261217T122859Z.json
+
+=== force_custom_plan (cold, OS cache: posix_fadvise)  [lcb_n100_e8f7f8a9]
+  get_instrument_lightcurve   first:   1108.8 ms |    4065 pages read in  1051.8 ms (258.7 us/page) | 0/5 generic
+  get_instrument_lightcurve    11th:   1025.3 ms |    3944 pages read in   980.9 ms (248.7 us/page) | 0/5 generic
+  get_frequency_lightcurve    first:    553.4 ms |    4064 pages read in   485.7 ms (119.5 us/page) | 0/5 generic
+  get_frequency_lightcurve     11th:   1090.3 ms |    3944 pages read in  1039.7 ms (263.6 us/page) | 0/5 generic
+  -> /results/lcb-planner-4cjnv/cold_n100_force_custom_plan_20261217T122926Z.json

@@ -1,0 +1,246 @@
+{
+  "kind": "cold",
+  "scenario": "idx_source_freq_time",
+  "scenario_def": {
+    "name": "idx_source_freq_time",
+    "description": "Proposed index from README",
+    "setup_sql": [
+      "CREATE INDEX idx_flux_source_freq_time ON flux_measurements (source_id, frequency, time)"
+    ],
+    "analyze": false,
+    "settings": {},
+    "prepare_threshold": 5,
+    "at_load": false
+  },
+  "n_object": 2048,
+  "database": "lcb_n2048_e8f7f8a9_d9a810fd",
+  "os_cache": "posix_fadvise",
+  "meta": {
+    "started_at": "2026-12-17T15:28:09.681931+00:00",
+    "host": "lcb-planner-7qdvk-cckc6",
+    "machine": "x86_64",
+    "cpus": 16,
+    "python": "3.12.16",
+    "git_sha": "a1e906d",
+    "image": "registry.nersc.gov/dseg/lcdb-planner-bench:6337acf",
+    "node": "rn-dev04",
+    "data_fingerprint": "e8f7f8a9"
+  },
+  "server": {
+    "version": "PostgreSQL 18.7 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "settings": {
+      "default_statistics_target": "100",
+      "effective_cache_size": "524288",
+      "jit": "on",
+      "max_parallel_workers_per_gather": "2",
+      "plan_cache_mode": "auto",
+      "random_page_cost": "4",
+      "shared_buffers": "16384",
+      "work_mem": "4096"
+    }
+  },
+  "summary": {
+    "get_instrument_lightcurve": {
+      "first": {
+        "median_ms": 603.0529830022715,
+        "median_reads": 3026,
+        "median_read_ms": 572.6399999999558,
+        "generic_plans": 0,
+        "samples": 5
+      },
+      "11th": {
+        "median_ms": 908.6597450004774,
+        "median_reads": 2919,
+        "median_read_ms": 891.320000000007,
+        "generic_plans": 5,
+        "samples": 5
+      }
+    },
+    "get_frequency_lightcurve": {
+      "first": {
+        "median_ms": 349.99704800429754,
+        "median_reads": 3025,
+        "median_read_ms": 306.6170000000275,
+        "generic_plans": 0,
+        "samples": 5
+      },
+      "11th": {
+        "median_ms": 1004.524483003479,
+        "median_reads": 2919,
+        "median_read_ms": 974.0839999999735,
+        "generic_plans": 5,
+        "samples": 5
+      }
+    }
+  },
+  "runs": {
+    "get_instrument_lightcurve/first": [
+      {
+        "source_id": "06b23d6d-f546-7aa1-8000-3509039428bc",
+        "ms": 419.65452899603406,
+        "reads": 3014,
+        "read_ms": 388.74499999999534,
+        "hits": 406,
+        "plan": "custom"
+      },
+      {
+        "source_id": "06b23d6d-f546-7da0-8000-f93f03804e8a",
+        "ms": 462.4206869993941,
+        "reads": 3026,
+        "read_ms": 433.23499999998603,
+        "hits": 406,
+        "plan": "custom"
+      },
+      {
+        "source_id": "06b23d6d-f547-701a-8000-bcf598e10404",
+        "ms": 603.0529830022715,
+        "reads": 3032,
+        "read_ms": 572.6399999999558,
+        "hits": 406,
+        "plan": "custom"
+      },
+      {
+        "source_id": "06b23d6d-f547-7282-8000-dab76157c4ed",
+        "ms": 765.4596180000226,
+        "reads": 3023,
+        "read_ms": 733.8560000000289,
+        "hits": 406,
+        "plan": "custom"
+      },
+      {
+        "source_id": "06b23d6d-f547-74e4-8000-ffba9db0391b",
+        "ms": 879.4110960006947,
+        "reads": 3028,
+        "read_ms": 850.125,
+        "hits": 406,
+        "plan": "custom"
+      }
+    ],
+    "get_instrument_lightcurve/11th": [
+      {
+        "source_id": "06b23d6d-f546-7aa1-8000-3509039428bc",
+        "ms": 1637.560224000481,
+        "reads": 2919,
+        "read_ms": 1620.853999999992,
+        "hits": 0,
+        "plan": "generic"
+      },
+      {
+        "source_id": "06b23d6d-f546-7da0-8000-f93f03804e8a",
+        "ms": 919.7200489943498,
+        "reads": 2917,
+        "read_ms": 903.564000000013,
+        "hits": 0,
+        "plan": "generic"
+      },
+      {
+        "source_id": "06b23d6d-f547-701a-8000-bcf598e10404",
+        "ms": 908.6597450004774,
+        "reads": 2924,
+        "read_ms": 891.320000000007,
+        "hits": 0,
+        "plan": "generic"
+      },
+      {
+        "source_id": "06b23d6d-f547-7282-8000-dab76157c4ed",
+        "ms": 896.6223300012643,
+        "reads": 2917,
+        "read_ms": 882.1569999999483,
+        "hits": 0,
+        "plan": "generic"
+      },
+      {
+        "source_id": "06b23d6d-f547-74e4-8000-ffba9db0391b",
+        "ms": 905.939092997869,
+        "reads": 2920,
+        "read_ms": 890.2949999999837,
+        "hits": 0,
+        "plan": "generic"
+      }
+    ],
+    "get_frequency_lightcurve/first": [
+      {
+        "source_id": "06b23d6d-f546-7aa1-8000-3509039428bc",
+        "ms": 354.05348500353284,
+        "reads": 3013,
+        "read_ms": 309.95900000003166,
+        "hits": 393,
+        "plan": "custom"
+      },
+      {
+        "source_id": "06b23d6d-f546-7da0-8000-f93f03804e8a",
+        "ms": 349.1469849977875,
+        "reads": 3025,
+        "read_ms": 305.72299999999814,
+        "hits": 393,
+        "plan": "custom"
+      },
+      {
+        "source_id": "06b23d6d-f547-701a-8000-bcf598e10404",
+        "ms": 349.99704800429754,
+        "reads": 3031,
+        "read_ms": 306.6170000000275,
+        "hits": 393,
+        "plan": "custom"
+      },
+      {
+        "source_id": "06b23d6d-f547-7282-8000-dab76157c4ed",
+        "ms": 332.2842289999244,
+        "reads": 3022,
+        "read_ms": 285.38400000002,
+        "hits": 393,
+        "plan": "custom"
+      },
+      {
+        "source_id": "06b23d6d-f547-74e4-8000-ffba9db0391b",
+        "ms": 365.57091099530226,
+        "reads": 3027,
+        "read_ms": 324.72000000003027,
+        "hits": 393,
+        "plan": "custom"
+      }
+    ],
+    "get_frequency_lightcurve/11th": [
+      {
+        "source_id": "06b23d6d-f546-7aa1-8000-3509039428bc",
+        "ms": 862.7408889951766,
+        "reads": 2919,
+        "read_ms": 834.335000000021,
+        "hits": 0,
+        "plan": "generic"
+      },
+      {
+        "source_id": "06b23d6d-f546-7da0-8000-f93f03804e8a",
+        "ms": 1066.1378660006449,
+        "reads": 2917,
+        "read_ms": 1034.914999999979,
+        "hits": 0,
+        "plan": "generic"
+      },
+      {
+        "source_id": "06b23d6d-f547-701a-8000-bcf598e10404",
+        "ms": 1137.6209070003824,
+        "reads": 2924,
+        "read_ms": 1104.9959999999846,
+        "hits": 0,
+        "plan": "generic"
+      },
+      {
+        "source_id": "06b23d6d-f547-7282-8000-dab76157c4ed",
+        "ms": 1004.524483003479,
+        "reads": 2917,
+        "read_ms": 974.0839999999735,
+        "hits": 0,
+        "plan": "generic"
+      },
+      {
+        "source_id": "06b23d6d-f547-74e4-8000-ffba9db0391b",
+        "ms": 988.8548750022892,
+        "reads": 2920,
+        "read_ms": 958.0270000000019,
+        "hits": 0,
+        "plan": "generic"
+      }
+    ]
+  }
+}
