@@ -13,6 +13,8 @@ metadata:
     app: lcb-planner-bench
 spec:
   restartPolicy: Never
+  imagePullSecrets:
+    - name: registry-nersc       # Spin: needed for registry.nersc.gov
   securityContext:
     runAsNonRoot: true
     fsGroup: __GID__

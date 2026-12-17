@@ -40,7 +40,9 @@ All commands run from the repo root.
 - A kubeconfig for the Spin cluster (download it from the cluster's Rancher page),
   and `kubectl -n $NS get pods` works.
 - A project on `registry.nersc.gov` you can push to, and `docker login registry.nersc.gov`.
-  If the project is private, the namespace needs an image pull secret for it.
+- The pull secret `registry-nersc` in the namespace (`kubectl -n $NS get secret
+  registry-nersc`). Spin needs it for every image from `registry.nersc.gov`, public
+  ones too; the manifests use it (`imagePullSecrets`).
 
 ## 1. Build and push the image
 
@@ -237,7 +239,7 @@ Space use per step:
 |---|---|
 | Pod `Pending` | `kubectl -n $NS describe pod -l job-name=<job>`. A run asks for 3 CPU, 6 GiB and up to 40 GiB of node disk; the namespace quota or the free nodes may not allow it. |
 | `cold` fails with `Permission denied` under `/pgvol` | The data files are not readable by the bench user: both containers must run as the same uid (pod-level `runAsUser` in `job.yaml`). With `LCB_HOLD=1`, `ls -ln /pgvol/18/docker` should show `RUN_UID` as owner. The other steps' results are already written. |
-| `ImagePullBackOff` | The image name and tag, and an image pull secret if the registry project is private. |
+| `ImagePullBackOff` | The image name and tag, and that the secret `registry-nersc` exists in the namespace. |
 | `Permission denied` under `/results` | The storage class does not apply `fsGroup` (common with NFS). Use a storage class that does, or change the owner of the volume once from a pod that runs as root. |
 | PVC stays `Pending` | The default storage class may not offer `ReadWriteMany`. Use `ReadWriteOnce` in `pvc.yaml`, and delete the reader pod before each submit. |
 | `OOMKilled` | `kubectl -n $NS describe pod ...`. Lower `shared_buffers`, or raise the memory limits in `job.yaml`. |

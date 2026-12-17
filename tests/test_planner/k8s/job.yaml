@@ -25,6 +25,8 @@ spec:
         app: lcb-planner-bench
     spec:
       restartPolicy: Never
+      imagePullSecrets:              # Spin: needed for registry.nersc.gov, even for
+        - name: registry-nersc       # public images ("Pull Secrets" in Rancher)
       securityContext:
         # Both containers run as you (runAsUser/runAsGroup on each container,
         # filled in by submit.sh from RUN_UID and RUN_GID): Spin only accepts
