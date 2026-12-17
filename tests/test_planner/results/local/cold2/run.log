@@ -1,0 +1,102 @@
+=== cold Thu Dec 17 10:35:25 PST 2026
+
+########## n_object = 100 ##########
+OS cache: drop_caches command; 4 scenarios interleaved
+  baseline                       [lcb_n100_e8f7f8a9]
+  force_custom_plan              [lcb_n100_e8f7f8a9]
+  replace_source_id_idx          [lcb_n100_e8f7f8a9_ee5a4e7c]
+  replace_idx_custom_plan        [lcb_n100_e8f7f8a9_ee5a4e7c]
+  sample 1/15 done, 2 s
+  sample 2/15 done, 4 s
+  sample 3/15 done, 6 s
+  sample 4/15 done, 8 s
+  sample 5/15 done, 10 s
+  sample 6/15 done, 12 s
+  sample 7/15 done, 14 s
+  sample 8/15 done, 16 s
+  sample 9/15 done, 18 s
+  sample 10/15 done, 20 s
+  sample 11/15 done, 22 s
+  sample 12/15 done, 24 s
+  sample 13/15 done, 26 s
+  sample 14/15 done, 28 s
+  sample 15/15 done, 30 s
+
+=== baseline  [lcb_n100_e8f7f8a9]
+  get_instrument_lightcurve   first:     23.0 ms |    4070 pages read in    10.2 ms (  2.5 us/page) | 0/15 generic
+  get_instrument_lightcurve    11th:     69.3 ms |   16738 pages read in    63.4 ms (  3.8 us/page) | 15/15 generic
+  get_frequency_lightcurve    first:     26.3 ms |    4069 pages read in    10.7 ms (  2.6 us/page) | 0/15 generic
+  get_frequency_lightcurve     11th:    114.4 ms |   16655 pages read in    54.4 ms (  3.3 us/page) | 15/15 generic
+  -> results/local/cold2/cold_n100_baseline_20261217T183556Z.json
+
+=== force_custom_plan  [lcb_n100_e8f7f8a9]
+  get_instrument_lightcurve   first:     23.9 ms |    4070 pages read in    11.5 ms (  2.8 us/page) | 0/15 generic
+  get_instrument_lightcurve    11th:     19.3 ms |    3948 pages read in     9.6 ms (  2.4 us/page) | 0/15 generic
+  get_frequency_lightcurve    first:     26.8 ms |    4069 pages read in    10.6 ms (  2.6 us/page) | 0/15 generic
+  get_frequency_lightcurve     11th:     23.8 ms |    3948 pages read in     8.9 ms (  2.3 us/page) | 0/15 generic
+  -> results/local/cold2/cold_n100_force_custom_plan_20261217T183556Z.json
+
+=== replace_source_id_idx  [lcb_n100_e8f7f8a9_ee5a4e7c]
+  get_instrument_lightcurve   first:     12.9 ms |    2403 pages read in     6.2 ms (  2.6 us/page) | 0/15 generic
+  get_instrument_lightcurve    11th:     16.7 ms |    2701 pages read in    13.9 ms (  5.2 us/page) | 15/15 generic
+  get_frequency_lightcurve    first:     17.3 ms |    2402 pages read in     6.2 ms (  2.6 us/page) | 0/15 generic
+  get_frequency_lightcurve     11th:     21.2 ms |    2701 pages read in    13.9 ms (  5.1 us/page) | 15/15 generic
+  -> results/local/cold2/cold_n100_replace_source_id_idx_20261217T183556Z.json
+
+=== replace_idx_custom_plan  [lcb_n100_e8f7f8a9_ee5a4e7c]
+  get_instrument_lightcurve   first:     13.1 ms |    2403 pages read in     6.2 ms (  2.6 us/page) | 0/15 generic
+  get_instrument_lightcurve    11th:     10.2 ms |    2279 pages read in     5.0 ms (  2.2 us/page) | 0/15 generic
+  get_frequency_lightcurve    first:     17.0 ms |    2402 pages read in     6.0 ms (  2.5 us/page) | 0/15 generic
+  get_frequency_lightcurve     11th:     15.8 ms |    2279 pages read in     5.8 ms (  2.6 us/page) | 0/15 generic
+  -> results/local/cold2/cold_n100_replace_idx_custom_plan_20261217T183556Z.json
+
+########## n_object = 2048 ##########
+OS cache: drop_caches command; 4 scenarios interleaved
+  baseline                       [lcb_n2048_e8f7f8a9]
+  force_custom_plan              [lcb_n2048_e8f7f8a9]
+  replace_source_id_idx          [lcb_n2048_e8f7f8a9_ee5a4e7c]
+  replace_idx_custom_plan        [lcb_n2048_e8f7f8a9_ee5a4e7c]
+  sample 1/15 done, 2 s
+  sample 2/15 done, 4 s
+  sample 3/15 done, 6 s
+  sample 4/15 done, 8 s
+  sample 5/15 done, 11 s
+  sample 6/15 done, 13 s
+  sample 7/15 done, 15 s
+  sample 8/15 done, 17 s
+  sample 9/15 done, 20 s
+  sample 10/15 done, 22 s
+  sample 11/15 done, 24 s
+  sample 12/15 done, 26 s
+  sample 13/15 done, 29 s
+  sample 14/15 done, 31 s
+  sample 15/15 done, 33 s
+
+=== baseline  [lcb_n2048_e8f7f8a9]
+  get_instrument_lightcurve   first:     36.9 ms |    9234 pages read in    20.4 ms (  2.2 us/page) | 0/15 generic
+  get_instrument_lightcurve    11th:     28.7 ms |    9112 pages read in    15.2 ms (  1.7 us/page) | 0/15 generic
+  get_frequency_lightcurve    first:     39.9 ms |    9233 pages read in    18.4 ms (  2.0 us/page) | 0/15 generic
+  get_frequency_lightcurve     11th:     35.2 ms |    9112 pages read in    16.7 ms (  1.8 us/page) | 15/15 generic
+  -> results/local/cold2/cold_n2048_baseline_20261217T183629Z.json
+
+=== force_custom_plan  [lcb_n2048_e8f7f8a9]
+  get_instrument_lightcurve   first:     36.0 ms |    9234 pages read in    19.3 ms (  2.1 us/page) | 0/15 generic
+  get_instrument_lightcurve    11th:     32.0 ms |    9112 pages read in    17.0 ms (  1.9 us/page) | 0/15 generic
+  get_frequency_lightcurve    first:     39.5 ms |    9233 pages read in    19.8 ms (  2.1 us/page) | 0/15 generic
+  get_frequency_lightcurve     11th:     34.7 ms |    9112 pages read in    17.5 ms (  1.9 us/page) | 0/15 generic
+  -> results/local/cold2/cold_n2048_force_custom_plan_20261217T183629Z.json
+
+=== replace_source_id_idx  [lcb_n2048_e8f7f8a9_ee5a4e7c]
+  get_instrument_lightcurve   first:     17.2 ms |    3023 pages read in     9.3 ms (  3.1 us/page) | 0/15 generic
+  get_instrument_lightcurve    11th:     23.0 ms |    2920 pages read in    19.5 ms (  6.7 us/page) | 15/15 generic
+  get_frequency_lightcurve    first:     22.1 ms |    3022 pages read in     9.7 ms (  3.2 us/page) | 0/15 generic
+  get_frequency_lightcurve     11th:     27.5 ms |    2920 pages read in    20.0 ms (  6.8 us/page) | 15/15 generic
+  -> results/local/cold2/cold_n2048_replace_source_id_idx_20261217T183629Z.json
+
+=== replace_idx_custom_plan  [lcb_n2048_e8f7f8a9_ee5a4e7c]
+  get_instrument_lightcurve   first:     17.6 ms |    3023 pages read in     9.7 ms (  3.2 us/page) | 0/15 generic
+  get_instrument_lightcurve    11th:     14.4 ms |    2899 pages read in     8.4 ms (  2.9 us/page) | 0/15 generic
+  get_frequency_lightcurve    first:     21.3 ms |    3022 pages read in     9.3 ms (  3.1 us/page) | 0/15 generic
+  get_frequency_lightcurve     11th:     19.8 ms |    2899 pages read in     9.1 ms (  3.1 us/page) | 0/15 generic
+  -> results/local/cold2/cold_n2048_replace_idx_custom_plan_20261217T183629Z.json
+=== all done Thu Dec 17 10:36:29 PST 2026

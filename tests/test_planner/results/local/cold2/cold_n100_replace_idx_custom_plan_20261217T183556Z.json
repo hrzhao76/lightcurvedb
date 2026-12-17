@@ -1,0 +1,755 @@
+{
+  "kind": "cold",
+  "scenario": "replace_idx_custom_plan",
+  "scenario_def": {
+    "name": "replace_idx_custom_plan",
+    "description": "replace_source_id_idx with generic plans off: bitmap scans, prefetched when cold",
+    "setup_sql": [
+      "CREATE INDEX idx_flux_source_freq_time ON flux_measurements (source_id, frequency, time)",
+      "DROP INDEX idx_flux_source_id"
+    ],
+    "analyze": false,
+    "settings": {
+      "plan_cache_mode": "force_custom_plan"
+    },
+    "prepare_threshold": 5,
+    "at_load": false
+  },
+  "n_object": 100,
+  "database": "lcb_n100_e8f7f8a9_ee5a4e7c",
+  "os_cache": "drop_caches command",
+  "interleaved_with": [
+    "baseline",
+    "force_custom_plan",
+    "replace_source_id_idx",
+    "replace_idx_custom_plan"
+  ],
+  "meta": {
+    "started_at": "2026-12-17T18:35:56.137210+00:00",
+    "host": "local",
+    "machine": "arm64",
+    "cpus": 12,
+    "python": "3.13.5",
+    "git_sha": "905437c",
+    "image": null,
+    "node": null,
+    "data_fingerprint": "e8f7f8a9"
+  },
+  "server": {
+    "version": "PostgreSQL 18.7 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "settings": {
+      "default_statistics_target": "100",
+      "effective_cache_size": "524288",
+      "jit": "on",
+      "max_parallel_workers_per_gather": "2",
+      "plan_cache_mode": "auto",
+      "random_page_cost": "4",
+      "shared_buffers": "16384",
+      "work_mem": "4096"
+    }
+  },
+  "summary": {
+    "get_instrument_lightcurve": {
+      "first": {
+        "median_ms": 13.089833781123161,
+        "median_reads": 2403,
+        "median_read_ms": 6.175999999999476,
+        "generic_plans": 0,
+        "samples": 15
+      },
+      "11th": {
+        "median_ms": 10.152417235076427,
+        "median_reads": 2279,
+        "median_read_ms": 5.011999999995169,
+        "generic_plans": 0,
+        "samples": 15
+      }
+    },
+    "get_frequency_lightcurve": {
+      "first": {
+        "median_ms": 16.953707672655582,
+        "median_reads": 2402,
+        "median_read_ms": 5.988999999994121,
+        "generic_plans": 0,
+        "samples": 15
+      },
+      "11th": {
+        "median_ms": 15.753292478621006,
+        "median_reads": 2279,
+        "median_read_ms": 5.848999999994703,
+        "generic_plans": 0,
+        "samples": 15
+      }
+    }
+  },
+  "runs": {
+    "get_instrument_lightcurve/first": [
+      {
+        "source_id": "06b222a2-e5bc-7771-8000-f83805bdc2a7",
+        "ms": 12.829708866775036,
+        "reads": 2440,
+        "read_ms": 5.408000000003085,
+        "hits": 396,
+        "plan": "custom",
+        "sample_no": 0,
+        "position": 3,
+        "t_s": 0.3
+      },
+      {
+        "source_id": "06b222a2-e5bc-787d-8000-bc6fcea8af25",
+        "ms": 13.069458305835724,
+        "reads": 2403,
+        "read_ms": 6.174000000006345,
+        "hits": 396,
+        "plan": "custom",
+        "sample_no": 1,
+        "position": 2,
+        "t_s": 2.2
+      },
+      {
+        "source_id": "06b222a2-e5bc-7936-8000-0d53b46515fd",
+        "ms": 13.313249684870243,
+        "reads": 2430,
+        "read_ms": 7.07499999999709,
+        "hits": 396,
+        "plan": "custom",
+        "sample_no": 2,
+        "position": 1,
+        "t_s": 4.0
+      },
+      {
+        "source_id": "06b222a2-e5bc-79cd-8000-be6e8c50d46a",
+        "ms": 14.003166928887367,
+        "reads": 2405,
+        "read_ms": 6.175999999999476,
+        "hits": 396,
+        "plan": "custom",
+        "sample_no": 3,
+        "position": 0,
+        "t_s": 5.9
+      },
+      {
+        "source_id": "06b222a2-e5bc-7a64-8000-7fe319746c10",
+        "ms": 13.645708560943604,
+        "reads": 2403,
+        "read_ms": 7.243999999998778,
+        "hits": 396,
+        "plan": "custom",
+        "sample_no": 4,
+        "position": 3,
+        "t_s": 8.1
+      },
+      {
+        "source_id": "06b222a2-e5bc-7b0c-8000-3e719cb88b3c",
+        "ms": 13.089833781123161,
+        "reads": 2407,
+        "read_ms": 6.423000000002503,
+        "hits": 396,
+        "plan": "custom",
+        "sample_no": 5,
+        "position": 2,
+        "t_s": 10.1
+      },
+      {
+        "source_id": "06b222a2-e5bc-7c07-8000-04574ccccdd5",
+        "ms": 13.313709758222103,
+        "reads": 2403,
+        "read_ms": 6.343000000000757,
+        "hits": 396,
+        "plan": "custom",
+        "sample_no": 6,
+        "position": 1,
+        "t_s": 12.0
+      },
+      {
+        "source_id": "06b222a2-e5bc-7c9e-8000-a54df1ace436",
+        "ms": 14.099459163844585,
+        "reads": 2388,
+        "read_ms": 7.223999999994703,
+        "hits": 396,
+        "plan": "custom",
+        "sample_no": 7,
+        "position": 0,
+        "t_s": 13.9
+      },
+      {
+        "source_id": "06b222a2-e5bc-7d35-8000-62d2bd2c37a4",
+        "ms": 11.670665815472603,
+        "reads": 2397,
+        "read_ms": 4.815000000002328,
+        "hits": 396,
+        "plan": "custom",
+        "sample_no": 8,
+        "position": 3,
+        "t_s": 16.1
+      },
+      {
+        "source_id": "06b222a2-e5bd-7ed6-8000-62e56e7cb80a",
+        "ms": 12.738999910652637,
+        "reads": 2389,
+        "read_ms": 5.900000000001455,
+        "hits": 396,
+        "plan": "custom",
+        "sample_no": 9,
+        "position": 2,
+        "t_s": 17.9
+      },
+      {
+        "source_id": "06b222a2-e5bd-7fa0-8000-1bda1efe2fd4",
+        "ms": 13.055541552603245,
+        "reads": 2398,
+        "read_ms": 5.9100000000034925,
+        "hits": 396,
+        "plan": "custom",
+        "sample_no": 10,
+        "position": 1,
+        "t_s": 19.8
+      },
+      {
+        "source_id": "06b222a2-e5be-7037-8000-75ca79db5fcd",
+        "ms": 13.199041597545147,
+        "reads": 2430,
+        "read_ms": 6.7960000000020955,
+        "hits": 396,
+        "plan": "custom",
+        "sample_no": 11,
+        "position": 0,
+        "t_s": 21.6
+      },
+      {
+        "source_id": "06b222a2-e5be-70de-8000-41375f8fe634",
+        "ms": 12.364708818495274,
+        "reads": 2420,
+        "read_ms": 5.705000000001746,
+        "hits": 396,
+        "plan": "custom",
+        "sample_no": 12,
+        "position": 3,
+        "t_s": 23.8
+      },
+      {
+        "source_id": "06b222a2-e5be-71c9-8000-ee38c9df526d",
+        "ms": 12.113458476960659,
+        "reads": 2421,
+        "read_ms": 5.274999999994179,
+        "hits": 396,
+        "plan": "custom",
+        "sample_no": 13,
+        "position": 2,
+        "t_s": 25.7
+      },
+      {
+        "source_id": "06b222a2-e5be-72a3-8000-7f6b40dafbd8",
+        "ms": 13.406499288976192,
+        "reads": 2395,
+        "read_ms": 6.488000000004831,
+        "hits": 396,
+        "plan": "custom",
+        "sample_no": 14,
+        "position": 1,
+        "t_s": 27.6
+      }
+    ],
+    "get_instrument_lightcurve/11th": [
+      {
+        "source_id": "06b222a2-e5bc-7771-8000-f83805bdc2a7",
+        "ms": 9.12412442266941,
+        "reads": 2316,
+        "read_ms": 4.086999999999534,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 0,
+        "position": 2,
+        "t_s": 0.6
+      },
+      {
+        "source_id": "06b222a2-e5bc-787d-8000-bc6fcea8af25",
+        "ms": 10.653750039637089,
+        "reads": 2279,
+        "read_ms": 4.292000000001281,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 1,
+        "position": 1,
+        "t_s": 2.5
+      },
+      {
+        "source_id": "06b222a2-e5bc-7936-8000-0d53b46515fd",
+        "ms": 10.93437522649765,
+        "reads": 2306,
+        "read_ms": 5.754000000000815,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 2,
+        "position": 0,
+        "t_s": 4.3
+      },
+      {
+        "source_id": "06b222a2-e5bc-79cd-8000-be6e8c50d46a",
+        "ms": 9.890208020806313,
+        "reads": 2281,
+        "read_ms": 5.011999999995169,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 3,
+        "position": 3,
+        "t_s": 6.6
+      },
+      {
+        "source_id": "06b222a2-e5bc-7a64-8000-7fe319746c10",
+        "ms": 9.957834146916866,
+        "reads": 2279,
+        "read_ms": 4.650000000001455,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 4,
+        "position": 2,
+        "t_s": 8.5
+      },
+      {
+        "source_id": "06b222a2-e5bc-7b0c-8000-3e719cb88b3c",
+        "ms": 10.475416667759418,
+        "reads": 2283,
+        "read_ms": 5.113999999994121,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 5,
+        "position": 1,
+        "t_s": 10.3
+      },
+      {
+        "source_id": "06b222a2-e5bc-7c07-8000-04574ccccdd5",
+        "ms": 10.066166520118713,
+        "reads": 2279,
+        "read_ms": 5.203000000001339,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 6,
+        "position": 0,
+        "t_s": 12.2
+      },
+      {
+        "source_id": "06b222a2-e5bc-7c9e-8000-a54df1ace436",
+        "ms": 10.778500698506832,
+        "reads": 2264,
+        "read_ms": 5.802999999999884,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 7,
+        "position": 3,
+        "t_s": 14.6
+      },
+      {
+        "source_id": "06b222a2-e5bc-7d35-8000-62d2bd2c37a4",
+        "ms": 11.534708552062511,
+        "reads": 2273,
+        "read_ms": 5.45700000000943,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 8,
+        "position": 2,
+        "t_s": 16.4
+      },
+      {
+        "source_id": "06b222a2-e5bd-7ed6-8000-62e56e7cb80a",
+        "ms": 10.708625428378582,
+        "reads": 2265,
+        "read_ms": 5.222999999998137,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 9,
+        "position": 1,
+        "t_s": 18.2
+      },
+      {
+        "source_id": "06b222a2-e5bd-7fa0-8000-1bda1efe2fd4",
+        "ms": 9.01020783931017,
+        "reads": 2274,
+        "read_ms": 3.8799999999973807,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 10,
+        "position": 0,
+        "t_s": 20.0
+      },
+      {
+        "source_id": "06b222a2-e5be-7037-8000-75ca79db5fcd",
+        "ms": 10.152417235076427,
+        "reads": 2306,
+        "read_ms": 4.847999999998137,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 11,
+        "position": 3,
+        "t_s": 22.4
+      },
+      {
+        "source_id": "06b222a2-e5be-70de-8000-41375f8fe634",
+        "ms": 8.808833546936512,
+        "reads": 2296,
+        "read_ms": 3.9579999999987194,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 12,
+        "position": 2,
+        "t_s": 24.1
+      },
+      {
+        "source_id": "06b222a2-e5be-71c9-8000-ee38c9df526d",
+        "ms": 12.44583260267973,
+        "reads": 2297,
+        "read_ms": 7.246999999995751,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 13,
+        "position": 1,
+        "t_s": 25.9
+      },
+      {
+        "source_id": "06b222a2-e5be-72a3-8000-7f6b40dafbd8",
+        "ms": 9.969915263354778,
+        "reads": 2271,
+        "read_ms": 4.495000000002619,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 14,
+        "position": 0,
+        "t_s": 27.9
+      }
+    ],
+    "get_frequency_lightcurve/first": [
+      {
+        "source_id": "06b222a2-e5bc-7771-8000-f83805bdc2a7",
+        "ms": 17.209166660904884,
+        "reads": 2439,
+        "read_ms": 6.233000000000175,
+        "hits": 383,
+        "plan": "custom",
+        "sample_no": 0,
+        "position": 1,
+        "t_s": 1.0
+      },
+      {
+        "source_id": "06b222a2-e5bc-787d-8000-bc6fcea8af25",
+        "ms": 16.772041097283363,
+        "reads": 2402,
+        "read_ms": 5.80800000000454,
+        "hits": 383,
+        "plan": "custom",
+        "sample_no": 1,
+        "position": 0,
+        "t_s": 2.9
+      },
+      {
+        "source_id": "06b222a2-e5bc-7936-8000-0d53b46515fd",
+        "ms": 16.953707672655582,
+        "reads": 2429,
+        "read_ms": 5.988999999994121,
+        "hits": 383,
+        "plan": "custom",
+        "sample_no": 2,
+        "position": 3,
+        "t_s": 5.0
+      },
+      {
+        "source_id": "06b222a2-e5bc-79cd-8000-be6e8c50d46a",
+        "ms": 15.547332353889942,
+        "reads": 2404,
+        "read_ms": 4.44199999999546,
+        "hits": 383,
+        "plan": "custom",
+        "sample_no": 3,
+        "position": 2,
+        "t_s": 6.9
+      },
+      {
+        "source_id": "06b222a2-e5bc-7a64-8000-7fe319746c10",
+        "ms": 18.160458654165268,
+        "reads": 2402,
+        "read_ms": 6.879000000000815,
+        "hits": 383,
+        "plan": "custom",
+        "sample_no": 4,
+        "position": 1,
+        "t_s": 8.9
+      },
+      {
+        "source_id": "06b222a2-e5bc-7b0c-8000-3e719cb88b3c",
+        "ms": 19.575624726712704,
+        "reads": 2406,
+        "read_ms": 8.169999999998254,
+        "hits": 383,
+        "plan": "custom",
+        "sample_no": 5,
+        "position": 0,
+        "t_s": 10.7
+      },
+      {
+        "source_id": "06b222a2-e5bc-7c07-8000-04574ccccdd5",
+        "ms": 18.308875150978565,
+        "reads": 2402,
+        "read_ms": 6.318999999995867,
+        "hits": 383,
+        "plan": "custom",
+        "sample_no": 6,
+        "position": 3,
+        "t_s": 13.0
+      },
+      {
+        "source_id": "06b222a2-e5bc-7c9e-8000-a54df1ace436",
+        "ms": 16.40145853161812,
+        "reads": 2387,
+        "read_ms": 4.963999999992666,
+        "hits": 383,
+        "plan": "custom",
+        "sample_no": 7,
+        "position": 2,
+        "t_s": 14.9
+      },
+      {
+        "source_id": "06b222a2-e5bc-7d35-8000-62d2bd2c37a4",
+        "ms": 16.10062550753355,
+        "reads": 2396,
+        "read_ms": 5.363000000004831,
+        "hits": 383,
+        "plan": "custom",
+        "sample_no": 8,
+        "position": 1,
+        "t_s": 16.8
+      },
+      {
+        "source_id": "06b222a2-e5bd-7ed6-8000-62e56e7cb80a",
+        "ms": 17.5373749807477,
+        "reads": 2388,
+        "read_ms": 6.269000000000233,
+        "hits": 383,
+        "plan": "custom",
+        "sample_no": 9,
+        "position": 0,
+        "t_s": 18.6
+      },
+      {
+        "source_id": "06b222a2-e5bd-7fa0-8000-1bda1efe2fd4",
+        "ms": 16.235332936048508,
+        "reads": 2397,
+        "read_ms": 5.278999999994994,
+        "hits": 383,
+        "plan": "custom",
+        "sample_no": 10,
+        "position": 3,
+        "t_s": 20.8
+      },
+      {
+        "source_id": "06b222a2-e5be-7037-8000-75ca79db5fcd",
+        "ms": 16.666250303387642,
+        "reads": 2429,
+        "read_ms": 5.851999999998952,
+        "hits": 383,
+        "plan": "custom",
+        "sample_no": 11,
+        "position": 2,
+        "t_s": 22.7
+      },
+      {
+        "source_id": "06b222a2-e5be-70de-8000-41375f8fe634",
+        "ms": 19.627999514341354,
+        "reads": 2419,
+        "read_ms": 8.715999999993073,
+        "hits": 383,
+        "plan": "custom",
+        "sample_no": 12,
+        "position": 1,
+        "t_s": 24.5
+      },
+      {
+        "source_id": "06b222a2-e5be-71c9-8000-ee38c9df526d",
+        "ms": 18.934915773570538,
+        "reads": 2420,
+        "read_ms": 8.02400000000489,
+        "hits": 383,
+        "plan": "custom",
+        "sample_no": 13,
+        "position": 0,
+        "t_s": 26.4
+      },
+      {
+        "source_id": "06b222a2-e5be-72a3-8000-7f6b40dafbd8",
+        "ms": 16.473750583827496,
+        "reads": 2394,
+        "read_ms": 5.003000000004249,
+        "hits": 383,
+        "plan": "custom",
+        "sample_no": 14,
+        "position": 3,
+        "t_s": 28.6
+      }
+    ],
+    "get_frequency_lightcurve/11th": [
+      {
+        "source_id": "06b222a2-e5bc-7771-8000-f83805bdc2a7",
+        "ms": 13.152333907783031,
+        "reads": 2316,
+        "read_ms": 3.680999999996857,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 0,
+        "position": 0,
+        "t_s": 1.3
+      },
+      {
+        "source_id": "06b222a2-e5bc-787d-8000-bc6fcea8af25",
+        "ms": 16.077833250164986,
+        "reads": 2279,
+        "read_ms": 6.69999999999709,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 1,
+        "position": 3,
+        "t_s": 3.8
+      },
+      {
+        "source_id": "06b222a2-e5bc-7936-8000-0d53b46515fd",
+        "ms": 16.77712518721819,
+        "reads": 2306,
+        "read_ms": 5.848999999994703,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 2,
+        "position": 2,
+        "t_s": 5.4
+      },
+      {
+        "source_id": "06b222a2-e5bc-79cd-8000-be6e8c50d46a",
+        "ms": 16.523124650120735,
+        "reads": 2281,
+        "read_ms": 7.483000000000175,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 3,
+        "position": 1,
+        "t_s": 7.2
+      },
+      {
+        "source_id": "06b222a2-e5bc-7a64-8000-7fe319746c10",
+        "ms": 21.059333346784115,
+        "reads": 2279,
+        "read_ms": 11.528999999994994,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 4,
+        "position": 0,
+        "t_s": 9.1
+      },
+      {
+        "source_id": "06b222a2-e5bc-7b0c-8000-3e719cb88b3c",
+        "ms": 27.987666428089142,
+        "reads": 2283,
+        "read_ms": 6.263000000006286,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 5,
+        "position": 3,
+        "t_s": 11.8
+      },
+      {
+        "source_id": "06b222a2-e5bc-7c07-8000-04574ccccdd5",
+        "ms": 14.724957756698132,
+        "reads": 2279,
+        "read_ms": 5.291999999994005,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 6,
+        "position": 2,
+        "t_s": 13.5
+      },
+      {
+        "source_id": "06b222a2-e5bc-7c9e-8000-a54df1ace436",
+        "ms": 15.004290267825127,
+        "reads": 2264,
+        "read_ms": 5.489000000001397,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 7,
+        "position": 1,
+        "t_s": 15.2
+      },
+      {
+        "source_id": "06b222a2-e5bc-7d35-8000-62d2bd2c37a4",
+        "ms": 15.011084266006947,
+        "reads": 2273,
+        "read_ms": 5.235999999997148,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 8,
+        "position": 0,
+        "t_s": 17.0
+      },
+      {
+        "source_id": "06b222a2-e5bd-7ed6-8000-62e56e7cb80a",
+        "ms": 15.234624966979027,
+        "reads": 2265,
+        "read_ms": 5.92500000000291,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 9,
+        "position": 3,
+        "t_s": 19.6
+      },
+      {
+        "source_id": "06b222a2-e5bd-7fa0-8000-1bda1efe2fd4",
+        "ms": 14.272790402173996,
+        "reads": 2274,
+        "read_ms": 4.6010000000023865,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 10,
+        "position": 2,
+        "t_s": 21.2
+      },
+      {
+        "source_id": "06b222a2-e5be-7037-8000-75ca79db5fcd",
+        "ms": 18.818999640643597,
+        "reads": 2306,
+        "read_ms": 9.53200000000652,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 11,
+        "position": 1,
+        "t_s": 23.0
+      },
+      {
+        "source_id": "06b222a2-e5be-70de-8000-41375f8fe634",
+        "ms": 14.401040971279144,
+        "reads": 2296,
+        "read_ms": 5.026999999994587,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 12,
+        "position": 0,
+        "t_s": 24.8
+      },
+      {
+        "source_id": "06b222a2-e5be-71c9-8000-ee38c9df526d",
+        "ms": 21.664459258317947,
+        "reads": 2297,
+        "read_ms": 12.0,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 13,
+        "position": 3,
+        "t_s": 27.4
+      },
+      {
+        "source_id": "06b222a2-e5be-72a3-8000-7f6b40dafbd8",
+        "ms": 15.753292478621006,
+        "reads": 2271,
+        "read_ms": 5.722999999998137,
+        "hits": 0,
+        "plan": "custom",
+        "sample_no": 14,
+        "position": 2,
+        "t_s": 29.1
+      }
+    ]
+  }
+}

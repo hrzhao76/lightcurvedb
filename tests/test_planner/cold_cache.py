@@ -142,13 +142,15 @@ async def cold_all(url, scenarios: list[Scenario], n_object, samples, dropper, o
 
     runs = {s.name: {} for s in scenarios}
     t_start = time.perf_counter()
-    turn = 0
     for i in range(samples):
+        block = 0
         for name, fn in FUNCTIONS.items():
             for case, warm_calls in CASES.items():
-                k = turn % len(scenarios)
+                # Shift by one each sample, so every scenario takes every
+                # position in each function and case
+                k = (i + block) % len(scenarios)
                 order = scenarios[k:] + scenarios[:k]
-                turn += 1
+                block += 1
                 for pos, s in enumerate(order):
                     db = dbs[s.name]
                     w, c = db["pairs"][i]
