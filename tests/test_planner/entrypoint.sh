@@ -19,6 +19,7 @@
 #   LCB_PGDATA         cold step: the server's data directory, mounted here,
 #                      to empty the OS page cache with posix_fadvise
 #   LCB_DROP_CACHE_CMD cold step: or a command that empties the OS page cache
+#   LCB_COLD_SAMPLES   cold step: samples per function and case (default: [run])
 #
 # Each run writes into $LCB_OUT_DIR/$LCB_RUN_ID/: the JSON results, a log per
 # step, and run.json describing the run. Exits non-zero if any step fails.
@@ -68,7 +69,8 @@ n_args=()
 python - "${out}/run.json" "${run_id}" "${steps[*]}" <<'EOF'
 import json, os, sys
 path, run_id, steps = sys.argv[1:]
-keys = ["LCB_GIT_SHA", "LCB_IMAGE", "LCB_NODE_NAME", "LCB_SCENARIO", "LCB_N_OBJECT"]
+keys = ["LCB_GIT_SHA", "LCB_IMAGE", "LCB_NODE_NAME", "LCB_SCENARIO", "LCB_N_OBJECT",
+        "LCB_COLD_SAMPLES"]
 json.dump(
     {"run_id": run_id, "steps": steps.split(),
      "env": {k: os.environ.get(k) for k in keys},
@@ -82,7 +84,8 @@ run_step() {
   case "$1" in
     load) python repro_slow_lightcurve.py load "${args[@]}" "${n_args[@]}" ;;
     test) python repro_slow_lightcurve.py test "${args[@]}" "${n_args[@]}" --out-dir "${out}" ;;
-    cold) python cold_cache.py "${args[@]}" "${n_args[@]}" --out-dir "${out}" ;;
+    cold) python cold_cache.py "${args[@]}" "${n_args[@]}" --out-dir "${out}" \
+            ${LCB_COLD_SAMPLES:+--samples "${LCB_COLD_SAMPLES}"} ;;
     write)
       if [[ -z "${LCB_N_OBJECT:-}" ]]; then
         python bench_write_index.py "${args[@]}" --out-dir "${out}"

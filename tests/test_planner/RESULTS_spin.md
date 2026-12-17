@@ -57,7 +57,7 @@ Cold rows: medians per scenario and function, range over the scenarios. Writes: 
 
 ## Next
 
-1. Add a scenario `replace_source_id_idx` + `plan_cache_mode = force_custom_plan`, and run it warm and cold.
-2. Make the cold step interleave scenarios (one sample of each in turn, as the write test does), so disk drift affects all scenarios alike. Then repeat the cold step 2-3 times.
+1. Done: scenario `replace_idx_custom_plan` (`replace_source_id_idx` + `plan_cache_mode = force_custom_plan`). It shares the database of `replace_source_id_idx`, so it costs no load or disk. On the laptop, warm, it costs 0.6 ms (instrument) and 1 ms (frequency) more than the generic plan at n = 2048.
+2. Done: the cold step interleaves the scenarios, and `LCB_COLD_SAMPLES` sets the samples per run. To run on Spin: "Cold-cache follow-up" in `k8s/README.md`.
 3. Ask NERSC what backs `emptyDir` on the Spin nodes, or check with `LCB_HOLD=1` (`df -h /var/lib/postgresql`, `cat /proc/mounts`). It is much slower and more variable than a local SSD, which affects writes most.
 4. Writes on Spin need more days or more repeats before they say anything; the laptop numbers are better for now.

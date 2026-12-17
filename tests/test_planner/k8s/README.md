@@ -96,12 +96,27 @@ local runs (`RESULTS_local.md`), all four steps. Locally this took about an hour
 expect longer with 2 CPU:
 
 ```sh
-SET="baseline force_custom_plan no_prepare idx_source_freq_time replace_source_id_idx idx_source_freq_time_at_load"
+SET="baseline force_custom_plan no_prepare idx_source_freq_time replace_source_id_idx replace_idx_custom_plan idx_source_freq_time_at_load"
 LCB_N_OBJECT="100 2048" LCB_SCENARIO="$SET" tests/test_planner/k8s/submit.sh
 ```
 
 Do not drop `LCB_SCENARIO` at n=2048: all 10 scenarios need about 65 GB of disk,
 more than the 40 Gi `emptyDir` (see [Disk](#disk)).
+
+**Cold-cache follow-up (about 1.5 hours).** For the question from the first Spin
+run (`RESULTS_spin.md`): with the new index, should generic plans be turned off too?
+Without `idx_source_freq_time_at_load`, which needs a second hour-long load, and with
+15 cold samples instead of 5:
+
+```sh
+LCB_N_OBJECT="100 2048" LCB_STEPS="load test cold" LCB_COLD_SAMPLES=15 \
+    LCB_SCENARIO="baseline force_custom_plan replace_source_id_idx replace_idx_custom_plan" \
+    tests/test_planner/k8s/submit.sh
+```
+
+The cold step interleaves the scenarios (one call of each in turn, in a rotating
+order), so the disk's drift over minutes hits all of them alike. More samples then
+work like repeats within one run.
 
 **Runs 2-3: repeats.** Submit Run 1 again, unchanged, after the previous one has
 finished. See [When to run, and how often](#when-to-run-and-how-often).

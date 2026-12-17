@@ -16,8 +16,11 @@ Postgres's shared buffers and (if configured) the OS page cache, in two cases:
 Besides the time it records how many pages the call read from outside shared
 buffers and how long those reads took: the server-wide pg_stat_io counters of
 client backends and parallel workers, before and after the call. So nothing
-else may use the server meanwhile. The page
-count does not depend on the machine; the time does.
+else may use the server meanwhile. The page count does not depend on the
+machine; the time does.
+
+Scenarios are interleaved (see cold_all), so a disk whose speed drifts over
+minutes slows them all alike. Each record keeps its start time (`t_s`).
 
 The OS page cache is emptied with LCB_DROP_CACHE_CMD or LCB_PGDATA (see
 CacheDropper in common.py). Without either, pages may still come from the OS
@@ -93,7 +96,8 @@ async def sample(url_db, dbname, scenario, fn, warm_calls, warm_sid, cold_sid, d
     }
 
 
-async def cold_scenario(url, scenario: Scenario, n_object, samples, dropper, out_dir):
+def open_scenario(url, scenario: Scenario, n_object, samples):
+    """Database, (warm-up, timed) source pairs and server settings."""
     dbname = scenario.db(n_object)
     url_db = db_url(url, dbname)
     try:
@@ -108,54 +112,84 @@ async def cold_scenario(url, scenario: Scenario, n_object, samples, dropper, out
             server = server_info(conn)
     except psycopg.OperationalError as e:
         raise SystemExit(f"Cannot open {dbname}. Run `load` first.\n{e}")
-    # That connection publishes its counters as it exits: let it finish first
-    time.sleep(0.5)
     if len(sids) < 2 * samples:
         raise SystemExit(f"{dbname} has {len(sids)} sources; need {2 * samples}")
     pairs = list(zip(sids[::2], sids[1::2]))  # (warm-up source, timed source)
+    return {"dbname": dbname, "url": url_db, "pairs": pairs, "server": server}
 
-    print(f"\n=== {scenario.name} (cold, OS cache: {dropper.os_cache})  [{dbname}]")
-    runs, summary = {}, {}
-    for name, fn in FUNCTIONS.items():
-        for case, warm_calls in CASES.items():
-            recs = [
-                await sample(url_db, dbname, scenario, fn, warm_calls, w, c, dropper)
-                for w, c in pairs
-            ]
-            runs[f"{name}/{case}"] = recs
-            s = {
-                "median_ms": statistics.median(r["ms"] for r in recs),
-                "median_reads": statistics.median(r["reads"] for r in recs),
-                "median_read_ms": statistics.median(r["read_ms"] for r in recs),
-                "generic_plans": sum(r["plan"] == "generic" for r in recs),
-                "samples": len(recs),
-            }
-            summary.setdefault(name, {})[case] = s
+
+def summarize(recs):
+    return {
+        "median_ms": statistics.median(r["ms"] for r in recs),
+        "median_reads": statistics.median(r["reads"] for r in recs),
+        "median_read_ms": statistics.median(r["read_ms"] for r in recs),
+        "generic_plans": sum(r["plan"] == "generic" for r in recs),
+        "samples": len(recs),
+    }
+
+
+async def cold_all(url, scenarios: list[Scenario], n_object, samples, dropper, out_dir):
+    """All scenarios, interleaved: for each sample, function and case, one call
+    per scenario, in an order that rotates. The disk's speed drifts over
+    minutes; this way the drift hits every scenario alike instead of looking
+    like a difference between scenarios run one after the other."""
+    dbs = {s.name: open_scenario(url, s, n_object, samples) for s in scenarios}
+    # Those connections publish their counters as they exit: let them finish
+    time.sleep(0.5)
+    print(f"OS cache: {dropper.os_cache}; {len(scenarios)} scenarios interleaved")
+    for s in scenarios:
+        print(f"  {s.name:30s} [{dbs[s.name]['dbname']}]")
+
+    runs = {s.name: {} for s in scenarios}
+    t_start = time.perf_counter()
+    turn = 0
+    for i in range(samples):
+        for name, fn in FUNCTIONS.items():
+            for case, warm_calls in CASES.items():
+                k = turn % len(scenarios)
+                order = scenarios[k:] + scenarios[:k]
+                turn += 1
+                for pos, s in enumerate(order):
+                    db = dbs[s.name]
+                    w, c = db["pairs"][i]
+                    t = time.perf_counter() - t_start
+                    rec = await sample(
+                        db["url"], db["dbname"], s, fn, warm_calls, w, c, dropper
+                    )
+                    rec.update(sample_no=i, position=pos, t_s=round(t, 1))
+                    runs[s.name].setdefault(f"{name}/{case}", []).append(rec)
+        print(f"  sample {i + 1}/{samples} done, {time.perf_counter() - t_start:.0f} s",
+              flush=True)  # fmt: skip
+
+    for s in scenarios:
+        summary = {}
+        print(f"\n=== {s.name}  [{dbs[s.name]['dbname']}]")
+        for key, recs in runs[s.name].items():
+            name, case = key.split("/")
+            sm = summary.setdefault(name, {})[case] = summarize(recs)
             per_read = (
-                s["median_read_ms"] / s["median_reads"] if s["median_reads"] else 0
+                sm["median_read_ms"] / sm["median_reads"] if sm["median_reads"] else 0
             )
             print(
-                f"  {name:27s} {case:>5s}: {s['median_ms']:8.1f} ms"
-                f" | {s['median_reads']:7.0f} pages read in {s['median_read_ms']:7.1f} ms"
+                f"  {name:27s} {case:>5s}: {sm['median_ms']:8.1f} ms"
+                f" | {sm['median_reads']:7.0f} pages read in {sm['median_read_ms']:7.1f} ms"
                 f" ({per_read * 1000:5.1f} us/page)"
-                f" | {s['generic_plans']}/{len(recs)} generic",
+                f" | {sm['generic_plans']}/{len(recs)} generic",
                 flush=True,
             )
-
-    result = {
-        "kind": "cold",
-        "scenario": scenario.name,
-        "scenario_def": vars(scenario),
-        "n_object": n_object,
-        "database": dbname,
-        "os_cache": dropper.os_cache,
-        "meta": run_metadata(),
-        "server": server,
-        "summary": summary,
-        "runs": runs,
-    }
-    write_result(out_dir, "cold", result)
-    return result
+        write_result(out_dir, "cold", {
+            "kind": "cold",
+            "scenario": s.name,
+            "scenario_def": vars(s),
+            "n_object": n_object,
+            "database": dbs[s.name]["dbname"],
+            "os_cache": dropper.os_cache,
+            "interleaved_with": [x.name for x in scenarios],
+            "meta": run_metadata(),
+            "server": dbs[s.name]["server"],
+            "summary": summary,
+            "runs": runs[s.name],
+        })  # fmt: skip
 
 
 def main():
@@ -177,13 +211,12 @@ def main():
     try:
         for n in args.n_object or cfg.n_object:
             print(f"\n########## n_object = {n} ##########")
-            for scenario in cfg.pick(args.scenario):
-                asyncio.run(
-                    cold_scenario(
-                        args.url, scenario, n, args.samples or cfg.cold_samples,
-                        dropper, args.out_dir,
-                    )
-                )  # fmt: skip
+            asyncio.run(
+                cold_all(
+                    args.url, cfg.pick(args.scenario), n,
+                    args.samples or cfg.cold_samples, dropper, args.out_dir,
+                )
+            )  # fmt: skip
     finally:
         dropper.close()
 

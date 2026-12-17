@@ -15,6 +15,7 @@
 #   LCB_SCENARIO         e.g. "baseline force_custom_plan"   (job.yaml: all)
 #   LCB_N_OBJECT         e.g. "100 2048"                 (job.yaml: [run].n_object)
 #   LCB_HOLD             "1": keep the bench container up after the run
+#   LCB_COLD_SAMPLES     cold step: samples per function and case (default 5)
 #   POSTGRES_EXTRA_ARGS  e.g. "-c shared_buffers=1GB"
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -28,7 +29,7 @@ NS="${NS:-$(kubectl config view --minify -o jsonpath='{..namespace}')}"
 SCENARIOS="${SCENARIOS:-../scenarios.toml}"
 
 bench_env=()
-for v in LCB_STEPS LCB_SCENARIO LCB_N_OBJECT LCB_HOLD; do
+for v in LCB_STEPS LCB_SCENARIO LCB_N_OBJECT LCB_HOLD LCB_COLD_SAMPLES; do
   if [[ -n "${!v+x}" ]]; then bench_env+=("${v}=${!v}"); fi
 done
 

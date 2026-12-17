@@ -89,3 +89,12 @@ setup_sql = [
   "CREATE INDEX idx_flux_source_freq_time ON flux_measurements (source_id, frequency, time)",
 ]
 at_load = true
+
+[[scenario]]
+name = "replace_idx_custom_plan"
+description = "replace_source_id_idx with generic plans off: bitmap scans, prefetched when cold"
+setup_sql = [
+  "CREATE INDEX idx_flux_source_freq_time ON flux_measurements (source_id, frequency, time)",
+  "DROP INDEX idx_flux_source_id",
+]
+settings = { plan_cache_mode = "force_custom_plan" }

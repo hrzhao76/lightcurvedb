@@ -200,7 +200,7 @@ The server can also be set with `LCB_URL`, the scenarios file with `LCB_SCENARIO
 
 ### Cold cache
 
-`test` warms the cache first, so it measures pages that are already in memory. `cold_cache.py` measures the opposite: before every timed call it empties Postgres's shared buffers (`pg_buffercache_evict_all()`) and the OS page cache. It times call 1 on a new connection (custom plan) and call 11 (after 10 calls for another source; generic plan if the planner switches). For each call it records how many pages were read from outside shared buffers and how long that took (`pg_stat_get_backend_io`, `track_io_timing`). The page count does not depend on the machine; the time does.
+`test` warms the cache first, so it measures pages that are already in memory. `cold_cache.py` measures the opposite: before every timed call it empties Postgres's shared buffers (`pg_buffercache_evict_all()`) and the OS page cache. Scenarios are interleaved (one call of each in turn, in a rotating order), so a disk whose speed drifts affects all of them alike. It times call 1 on a new connection (custom plan) and call 11 (after 10 calls for another source; generic plan if the planner switches). For each call it records how many pages were read from outside shared buffers and how long that took (`pg_stat_get_backend_io`, `track_io_timing`). The page count does not depend on the machine; the time does.
 
 The OS page cache needs one of these:
 
