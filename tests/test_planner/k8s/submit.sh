@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Start one planner benchmark run on the cluster.
 #
-#   IMAGE=registry.nersc.gov/<project>/lcdb-planner-bench:<tag> ./submit.sh
+#   IMAGE=registry.nersc.gov/<project>/lcdb-planner-bench:<tag> \
+#   RUN_UID=<your NERSC uid> RUN_GID=<your NERSC gid> ./submit.sh
 #
 # Refreshes the ConfigMaps from ../scenarios.toml and postgres-sidecar.sh (so
 # scenarios change without rebuilding the image), then creates a new Job from
@@ -19,6 +20,9 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 : "${IMAGE:?set IMAGE to the pushed lcdb-planner-bench image}"
+# Spin only accepts your own uid and groups: `id` on a NERSC login node
+: "${RUN_UID:?set RUN_UID to your NERSC uid (id -u on a NERSC login node)}"
+: "${RUN_GID:?set RUN_GID to your NERSC gid (id -g on a NERSC login node)}"
 NS="${NS:-$(kubectl config view --minify -o jsonpath='{..namespace}')}"
 : "${NS:?set NS, or a namespace on the current kubectl context}"
 SCENARIOS="${SCENARIOS:-../scenarios.toml}"
@@ -28,7 +32,8 @@ for v in LCB_STEPS LCB_SCENARIO LCB_N_OBJECT LCB_HOLD; do
   if [[ -n "${!v+x}" ]]; then bench_env+=("${v}=${!v}"); fi
 done
 
-manifest=$(sed "s|__IMAGE__|${IMAGE}|g" job.yaml)
+manifest=$(sed -e "s|__IMAGE__|${IMAGE}|g" -e "s|__UID__|${RUN_UID}|g" \
+  -e "s|__GID__|${RUN_GID}|g" job.yaml)
 if (( ${#bench_env[@]} )); then
   manifest=$(kubectl set env --local -f - -c bench "${bench_env[@]}" -o yaml <<<"${manifest}")
 fi

@@ -290,6 +290,7 @@ See [`k8s/README.md`](k8s/README.md). In short:
 
 ```sh
 export NS=<your Spin namespace>
+export RUN_UID=<your NERSC uid> RUN_GID=<your NERSC gid>   # Spin accepts only your own ids
 export IMAGE=registry.nersc.gov/<project>/lcdb-planner-bench:$(git rev-parse --short HEAD)
 docker build --platform linux/amd64 -f tests/test_planner/Dockerfile \
     --build-arg GIT_SHA=$(git rev-parse --short HEAD) -t $IMAGE .

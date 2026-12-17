@@ -30,8 +30,8 @@ RUN pip install .
 WORKDIR /app
 COPY tests/test_planner/*.py tests/test_planner/scenarios.toml tests/test_planner/entrypoint.sh ./
 
-# Non-root, with a fixed uid: Spin refuses root, and fsGroup on the results
-# volume makes it writable
+# Non-root by default (uid 10001) for local runs. On Spin the Job runs it as
+# your own uid (runAsUser), which needs nothing from the image.
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin bench \
     && mkdir -p /results && chown 10001:10001 /results && chmod +x entrypoint.sh
 USER 10001

@@ -26,9 +26,13 @@ spec:
     spec:
       restartPolicy: Never
       securityContext:
+        # Both containers run as you (filled in by submit.sh from RUN_UID and
+        # RUN_GID): Spin only accepts your own uid and groups. Sharing one uid
+        # also lets the bench read the data files for the cold step.
         runAsNonRoot: true
-        fsGroup: 10001               # makes the volumes writable for the bench user
-        supplementalGroups: [70]     # the postgres group: bench can read the data files (cold step)
+        runAsUser: __UID__
+        runAsGroup: __GID__
+        fsGroup: __GID__                # makes the volumes writable
       volumes:
         - name: pgdata               # node-local, fresh every run: no stale data
           emptyDir:
@@ -56,15 +60,11 @@ spec:
           env:
             - name: POSTGRES_HOST_AUTH_METHOD
               value: trust           # localhost only, see postgres-sidecar.sh
-            - name: POSTGRES_INITDB_ARGS
-              value: --allow-group-access   # data files group-readable (fsGroup), for the cold step
             - name: POSTGRES_EXTRA_ARGS
               value: ""              # e.g. "-c shared_buffers=1GB"; recorded in the results
             - name: DONE_FILE
               value: /shared/done
           securityContext:
-            runAsUser: 70            # the postgres user of the alpine image
-            runAsGroup: 70
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
@@ -110,8 +110,6 @@ spec:
                 fieldRef:
                   fieldPath: spec.nodeName
           securityContext:
-            runAsUser: 10001
-            runAsGroup: 10001
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]

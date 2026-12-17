@@ -1,6 +1,7 @@
 # A small pod that mounts the results PVC, to list and copy results:
 #
-#   sed "s|__IMAGE__|$IMAGE|" results-pod.yaml | kubectl apply -f -
+#   sed -e "s|__IMAGE__|$IMAGE|" -e "s|__UID__|$RUN_UID|" -e "s|__GID__|$RUN_GID|" \
+#       results-pod.yaml | kubectl -n $NS apply -f -
 #   kubectl -n $NS exec lcb-results-reader -- ls -l /results
 #   kubectl -n $NS cp lcb-results-reader:/results ./results
 #   kubectl -n $NS delete pod lcb-results-reader
@@ -14,9 +15,9 @@ spec:
   restartPolicy: Never
   securityContext:
     runAsNonRoot: true
-    runAsUser: 10001
-    runAsGroup: 10001
-    fsGroup: 10001
+    runAsUser: __UID__
+    runAsGroup: __GID__
+    fsGroup: __GID__
   containers:
     - name: reader
       image: __IMAGE__

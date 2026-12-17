@@ -20,12 +20,18 @@ or fails with the `bench` container.
 | `results-pod.yaml` | a pod to list and copy results |
 | `submit.sh` | refreshes the ConfigMaps and creates a new Job |
 
-The manifests name no namespace. Set it once per shell; every command below uses it
-(`submit.sh` falls back to the namespace of the current kubectl context):
+The manifests name no namespace and no user. Set them once per shell; every command
+below uses them (`submit.sh` falls back to the namespace of the current kubectl
+context):
 
 ```sh
 export NS=<your Spin namespace>
+export RUN_UID=<your NERSC uid> RUN_GID=<your NERSC gid>   # `id` on a NERSC login node
 ```
+
+Both containers run as `RUN_UID`/`RUN_GID`. Spin's admission policy only accepts
+your own uid and groups (it refuses, e.g., the image's own `postgres` group 70 with
+`SEC-008: user ... cannot add [70] to supplementalGroups`).
 
 All commands run from the repo root.
 
@@ -123,7 +129,8 @@ kubectl -n $NS get jobs -l app=lcb-planner-bench            # all runs
 ## 5. Get the results
 
 ```sh
-sed "s|__IMAGE__|$IMAGE|" tests/test_planner/k8s/results-pod.yaml | kubectl -n $NS apply -f -
+sed -e "s|__IMAGE__|$IMAGE|" -e "s|__UID__|$RUN_UID|" -e "s|__GID__|$RUN_GID|" \
+    tests/test_planner/k8s/results-pod.yaml | kubectl -n $NS apply -f -
 kubectl -n $NS exec lcb-results-reader -- ls -l /results
 kubectl -n $NS cp lcb-results-reader:/results tests/test_planner/results/spin
 kubectl -n $NS delete pod lcb-results-reader
@@ -195,9 +202,8 @@ from memory.
 
 To empty the page cache without privileges, the `bench` container reads the data
 files and calls `posix_fadvise(DONTNEED)` on them:
-- `POSTGRES_INITDB_ARGS=--allow-group-access` makes the data files group-readable
-  (`0640`).
-- `supplementalGroups: [70]` puts the bench user in the postgres group.
+- Both containers run as the same uid (`RUN_UID`), so the bench owns the data files
+  Postgres creates and can open them.
 - The `pgdata` volume is mounted read-only at `/pgvol`, and `LCB_PGDATA` points at
   the data directory.
 
@@ -230,7 +236,7 @@ Space use per step:
 | Symptom | Check |
 |---|---|
 | Pod `Pending` | `kubectl -n $NS describe pod -l job-name=<job>`. A run asks for 3 CPU, 6 GiB and up to 40 GiB of node disk; the namespace quota or the free nodes may not allow it. |
-| `cold` fails with `Permission denied` under `/pgvol` | The data files are not readable by the bench user: check `POSTGRES_INITDB_ARGS` and `supplementalGroups` in `job.yaml`. The other steps' results are already written. |
+| `cold` fails with `Permission denied` under `/pgvol` | The data files are not readable by the bench user: both containers must run as the same uid (pod-level `runAsUser` in `job.yaml`). With `LCB_HOLD=1`, `ls -ln /pgvol/18/docker` should show `RUN_UID` as owner. The other steps' results are already written. |
 | `ImagePullBackOff` | The image name and tag, and an image pull secret if the registry project is private. |
 | `Permission denied` under `/results` | The storage class does not apply `fsGroup` (common with NFS). Use a storage class that does, or change the owner of the volume once from a pod that runs as root. |
 | PVC stays `Pending` | The default storage class may not offer `ReadWriteMany`. Use `ReadWriteOnce` in `pvc.yaml`, and delete the reader pod before each submit. |
