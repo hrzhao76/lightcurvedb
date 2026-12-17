@@ -1,0 +1,100 @@
+
+########## n_object = 100 ##########
+OS cache: posix_fadvise; 4 scenarios interleaved
+  baseline                       [lcb_n100_e8f7f8a9]
+  force_custom_plan              [lcb_n100_e8f7f8a9]
+  replace_source_id_idx          [lcb_n100_e8f7f8a9_ee5a4e7c]
+  replace_idx_custom_plan        [lcb_n100_e8f7f8a9_ee5a4e7c]
+  sample 1/15 done, 10 s
+  sample 2/15 done, 19 s
+  sample 3/15 done, 29 s
+  sample 4/15 done, 38 s
+  sample 5/15 done, 47 s
+  sample 6/15 done, 56 s
+  sample 7/15 done, 66 s
+  sample 8/15 done, 75 s
+  sample 9/15 done, 85 s
+  sample 10/15 done, 94 s
+  sample 11/15 done, 103 s
+  sample 12/15 done, 113 s
+  sample 13/15 done, 122 s
+  sample 14/15 done, 131 s
+  sample 15/15 done, 141 s
+
+=== baseline  [lcb_n100_e8f7f8a9]
+  get_instrument_lightcurve   first:    406.7 ms |    4067 pages read in   365.4 ms ( 89.8 us/page) | 0/15 generic
+  get_instrument_lightcurve    11th:    302.4 ms |   16741 pages read in   342.1 ms ( 20.4 us/page) | 15/15 generic
+  get_frequency_lightcurve    first:    430.9 ms |    4066 pages read in   352.5 ms ( 86.7 us/page) | 0/15 generic
+  get_frequency_lightcurve     11th:    552.3 ms |   16655 pages read in   374.5 ms ( 22.5 us/page) | 15/15 generic
+  -> /results/lcb-planner-vl5pq/cold_n100_baseline_20261217T195143Z.json
+
+=== force_custom_plan  [lcb_n100_e8f7f8a9]
+  get_instrument_lightcurve   first:    412.6 ms |    4067 pages read in   359.8 ms ( 88.5 us/page) | 0/15 generic
+  get_instrument_lightcurve    11th:    391.1 ms |    3948 pages read in   357.8 ms ( 90.6 us/page) | 0/15 generic
+  get_frequency_lightcurve    first:    431.3 ms |    4066 pages read in   359.9 ms ( 88.5 us/page) | 0/15 generic
+  get_frequency_lightcurve     11th:    380.0 ms |    3948 pages read in   325.6 ms ( 82.5 us/page) | 0/15 generic
+  -> /results/lcb-planner-vl5pq/cold_n100_force_custom_plan_20261217T195143Z.json
+
+=== replace_source_id_idx  [lcb_n100_e8f7f8a9_ee5a4e7c]
+  get_instrument_lightcurve   first:    240.5 ms |    2400 pages read in   213.2 ms ( 88.8 us/page) | 0/15 generic
+  get_instrument_lightcurve    11th:    430.1 ms |    2701 pages read in   419.0 ms (155.1 us/page) | 15/15 generic
+  get_frequency_lightcurve    first:    246.2 ms |    2399 pages read in   207.1 ms ( 86.3 us/page) | 0/15 generic
+  get_frequency_lightcurve     11th:    455.7 ms |    2701 pages read in   429.9 ms (159.2 us/page) | 15/15 generic
+  -> /results/lcb-planner-vl5pq/cold_n100_replace_source_id_idx_20261217T195143Z.json
+
+=== replace_idx_custom_plan  [lcb_n100_e8f7f8a9_ee5a4e7c]
+  get_instrument_lightcurve   first:    234.8 ms |    2400 pages read in   209.4 ms ( 87.2 us/page) | 0/15 generic
+  get_instrument_lightcurve    11th:    203.0 ms |    2279 pages read in   186.4 ms ( 81.8 us/page) | 0/15 generic
+  get_frequency_lightcurve    first:    253.8 ms |    2399 pages read in   203.8 ms ( 85.0 us/page) | 0/15 generic
+  get_frequency_lightcurve     11th:    227.1 ms |    2279 pages read in   195.7 ms ( 85.9 us/page) | 0/15 generic
+  -> /results/lcb-planner-vl5pq/cold_n100_replace_idx_custom_plan_20261217T195143Z.json
+
+########## n_object = 2048 ##########
+OS cache: posix_fadvise; 4 scenarios interleaved
+  baseline                       [lcb_n2048_e8f7f8a9]
+  force_custom_plan              [lcb_n2048_e8f7f8a9]
+  replace_source_id_idx          [lcb_n2048_e8f7f8a9_ee5a4e7c]
+  replace_idx_custom_plan        [lcb_n2048_e8f7f8a9_ee5a4e7c]
+  sample 1/15 done, 19 s
+  sample 2/15 done, 37 s
+  sample 3/15 done, 54 s
+  sample 4/15 done, 71 s
+  sample 5/15 done, 88 s
+  sample 6/15 done, 104 s
+  sample 7/15 done, 121 s
+  sample 8/15 done, 138 s
+  sample 9/15 done, 154 s
+  sample 10/15 done, 171 s
+  sample 11/15 done, 187 s
+  sample 12/15 done, 204 s
+  sample 13/15 done, 221 s
+  sample 14/15 done, 238 s
+  sample 15/15 done, 256 s
+
+=== baseline  [lcb_n2048_e8f7f8a9]
+  get_instrument_lightcurve   first:    931.9 ms |    9236 pages read in   870.9 ms ( 94.3 us/page) | 0/15 generic
+  get_instrument_lightcurve    11th:    759.2 ms |    9112 pages read in   707.4 ms ( 77.6 us/page) | 0/15 generic
+  get_frequency_lightcurve    first:    799.9 ms |    9235 pages read in   722.1 ms ( 78.2 us/page) | 0/15 generic
+  get_frequency_lightcurve     11th:    807.5 ms |    9112 pages read in   738.0 ms ( 81.0 us/page) | 15/15 generic
+  -> /results/lcb-planner-vl5pq/cold_n2048_baseline_20261217T195600Z.json
+
+=== force_custom_plan  [lcb_n2048_e8f7f8a9]
+  get_instrument_lightcurve   first:    815.7 ms |    9236 pages read in   748.1 ms ( 81.0 us/page) | 0/15 generic
+  get_instrument_lightcurve    11th:    774.9 ms |    9112 pages read in   722.5 ms ( 79.3 us/page) | 0/15 generic
+  get_frequency_lightcurve    first:    807.7 ms |    9235 pages read in   724.3 ms ( 78.4 us/page) | 0/15 generic
+  get_frequency_lightcurve     11th:    807.3 ms |    9112 pages read in   734.0 ms ( 80.6 us/page) | 0/15 generic
+  -> /results/lcb-planner-vl5pq/cold_n2048_force_custom_plan_20261217T195600Z.json
+
+=== replace_source_id_idx  [lcb_n2048_e8f7f8a9_ee5a4e7c]
+  get_instrument_lightcurve   first:    296.2 ms |    3025 pages read in   260.5 ms ( 86.1 us/page) | 0/15 generic
+  get_instrument_lightcurve    11th:    662.6 ms |    2920 pages read in   646.5 ms (221.4 us/page) | 15/15 generic
+  get_frequency_lightcurve    first:    292.9 ms |    3024 pages read in   245.8 ms ( 81.3 us/page) | 0/15 generic
+  get_frequency_lightcurve     11th:    661.3 ms |    2920 pages read in   630.8 ms (216.0 us/page) | 15/15 generic
+  -> /results/lcb-planner-vl5pq/cold_n2048_replace_source_id_idx_20261217T195600Z.json
+
+=== replace_idx_custom_plan  [lcb_n2048_e8f7f8a9_ee5a4e7c]
+  get_instrument_lightcurve   first:    281.8 ms |    3025 pages read in   255.0 ms ( 84.3 us/page) | 0/15 generic
+  get_instrument_lightcurve    11th:    265.2 ms |    2899 pages read in   246.2 ms ( 84.9 us/page) | 0/15 generic
+  get_frequency_lightcurve    first:    285.9 ms |    3024 pages read in   242.7 ms ( 80.3 us/page) | 0/15 generic
+  get_frequency_lightcurve     11th:    256.0 ms |    2899 pages read in   220.5 ms ( 76.1 us/page) | 0/15 generic
+  -> /results/lcb-planner-vl5pq/cold_n2048_replace_idx_custom_plan_20261217T195600Z.json

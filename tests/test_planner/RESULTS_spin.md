@@ -1,14 +1,14 @@
 # Planner scenarios on NERSC Spin
 
-First runs on Spin, 2026-12-17. Compare with the laptop: [`RESULTS_local.md`](RESULTS_local.md).
+Runs on Spin, 2026-12-17: two first runs and a cold-cache follow-up (findings 9-10). Compare with the laptop: [`RESULTS_local.md`](RESULTS_local.md).
 
 | | |
 |---|---|
-| Runs | `lcb-planner-4cjnv`: smoke test, n = 100, `baseline` and `force_custom_plan`, load + test + cold. `lcb-planner-7qdvk`: main run, n = 100 and 2048, 6 scenarios, load + test + write + cold |
-| Node | `rn-dev04` (both runs), x86_64. Pod limits: Postgres 2 CPU / 4 GiB, bench 1 CPU / 2 GiB |
+| Runs | `lcb-planner-4cjnv`: smoke test, n = 100, `baseline` and `force_custom_plan`, load + test + cold. `lcb-planner-7qdvk`: main run, n = 100 and 2048, 6 scenarios, load + test + write + cold. `lcb-planner-vl5pq`: cold-cache follow-up, n = 100 and 2048, 4 scenarios, load + test + cold, 15 cold samples |
+| Node | `rn-dev04` (all runs), x86_64. Pod limits: Postgres 2 CPU / 4 GiB, bench 1 CPU / 2 GiB |
 | PostgreSQL | 18.7 (`postgres:18-alpine`), default settings (`shared_buffers` 128 MB, `effective_io_concurrency` 16, `io_method` worker) |
-| Code | git `a1e906d` (the image is tagged `6337acf`, but was built from `a1e906d`) |
-| Raw results | `results/spin/<run>/`; generated tables: `results/spin/lcb-planner-7qdvk/summary.md` |
+| Code | git `a1e906d` for the first two runs (the image is tagged `6337acf`, but was built from `a1e906d`); git `0c3617b` for the follow-up |
+| Raw results | `results/spin/<run>/`; generated tables: `results/spin/<run>/summary.md` |
 
 ## Summary
 
@@ -20,8 +20,11 @@ First runs on Spin, 2026-12-17. Compare with the laptop: [`RESULTS_local.md`](RE
 | Cold, call 1, without new index | 0.4-1.4 s | | 1.5-3.8 s | |
 | Cold, call 1, new index | 0.26-0.63 s | | 0.32-0.62 s | |
 | Cold, call 11, new index (generic plan) | 0.44-1.13 s | | 0.87-1.01 s | |
+| Follow-up, cold, call 11, `baseline` | 0.30 s | 0.55 s | 0.76 s | 0.81 s |
+| Follow-up, cold, call 11, `replace_source_id_idx` | 0.43 s | 0.46 s | 0.66 s | 0.66 s |
+| Follow-up, cold, call 11, `replace_idx_custom_plan` | **0.20 s** | **0.23 s** | **0.27 s** | **0.26 s** |
 
-Cold rows: medians per scenario and function, range over the scenarios. Writes: see below; on Spin they were too noisy to compare.
+Cold rows from the first runs: medians per scenario and function, range over the scenarios. Follow-up rows: medians of 15 samples. Writes: see below; on Spin they were too noisy to compare.
 
 ## Findings
 
@@ -41,7 +44,7 @@ Cold rows: medians per scenario and function, range over the scenarios. Writes: 
 
 **4. On a cold cache a lightcurve takes seconds, and the new index cuts it 3-5x.** Without the new index a lightcurve reads every page holding any row of the source: 9,212 pages at n = 2048, 1.5-3.8 s. With it, it reads 3,025 pages, 0.32-0.62 s. The page counts match the laptop exactly. The times are 0.1-0.4 ms per page, so they are dominated by waiting for the disk.
 
-**5. On a cold cache the generic plan of the new index loses prefetching.** Calls 1-5 get a custom plan, a Bitmap Heap Scan, which PostgreSQL 18 prefetches (`effective_io_concurrency` 16). From call 11 the generic plan is a plain Index Scan, which reads one page at a time. Same pages, 2-3x slower: 0.87-1.01 s instead of 0.32-0.62 s at n = 2048, in all three index scenarios. Warm, the Index Scan is the faster one (3.8 ms vs 6-7 ms for calls 1-10). So the best plan depends on whether the data is in memory, and `new index + force_custom_plan` (not tested yet as a scenario) is the combination to try if lightcurves are often read cold.
+**5. On a cold cache the generic plan of the new index loses prefetching.** Calls 1-5 get a custom plan, a Bitmap Heap Scan, which PostgreSQL 18 prefetches (`effective_io_concurrency` 16). From call 11 the generic plan is a plain Index Scan, which reads one page at a time. Same pages, 2-3x slower: 0.87-1.01 s instead of 0.32-0.62 s at n = 2048, in all three index scenarios. Warm, the Index Scan is the faster one (3.8 ms vs 6-7 ms for calls 1-10). So the best plan depends on whether the data is in memory, and `new index + force_custom_plan` is the combination to try if lightcurves are often read cold. The follow-up confirms it (finding 9).
 
 **6. At n = 100 the "bad" generic plan is not bad on a cold cache.** It reads 16,700 pages, 4x more than the custom plan, but in table order, which the disk serves fast (about 30 µs per page). So it takes 0.4-0.8 s, about the same as the custom plan's 3,944 scattered pages. Its 12x slowdown is a warm-cache, CPU effect. At n = 2048 the planner does not pick this plan.
 
@@ -49,15 +52,35 @@ Cold rows: medians per scenario and function, range over the scenarios. Writes: 
 
 **8. The disk on this node drifts over minutes.** In the cold step, samples of one scenario agree (e.g. `force_custom_plan` instrument: 341-374 µs per page), but scenarios run a few minutes apart differ 2-3x on the same pages and plan (`baseline`, `force_custom_plan` and `no_prepare` read the same 9,212 pages: 223-260, 341-374 and 113-205 µs per page). The cold step runs scenarios one after the other, so drift shows up as a difference between scenarios. Only differences of 3x or more, or ones that repeat across scenarios (finding 5), are safe.
 
+## Follow-up: `lcb-planner-vl5pq`
+
+Cold step with the scenarios interleaved (the order rotates every sample), 15 samples per function and case, including the new scenario `replace_idx_custom_plan`. Tables: `results/spin/lcb-planner-vl5pq/summary.md`.
+
+**9. New index + `force_custom_plan` is the fastest cold, at every call.** At n = 2048, median of 15 samples, range in brackets:
+
+| Scenario | call 1 | call 11 | pages, call 11 | µs per page, call 11 |
+|---|---:|---:|---:|---:|
+| `baseline` | 800-932 ms | 759-808 ms (705-882) | 9,112 | 78-81 |
+| `force_custom_plan` | 808-816 ms | 775-807 ms (718-902) | 9,112 | 79-81 |
+| `replace_source_id_idx` | 293-296 ms | **661-663 ms** (616-778) | 2,920 | **216-221** |
+| `replace_idx_custom_plan` | 282-286 ms | **256-265 ms** (245-299) | 2,899 | 76-85 |
+
+Ranges are over the two functions; the bracketed ranges cover all 30 samples. The generic plan of `replace_source_id_idx` (an Index Scan) costs 2.7x more per page than the Bitmap Heap Scan, and its slowest-to-fastest ranges do not overlap with `replace_idx_custom_plan`. Turning generic plans off keeps the cold read at about 260 ms from call 11 on: 3x faster than `baseline`, 2.5x faster than the new index alone. n = 100 shows the same: 0.20-0.23 s vs 0.43-0.46 s.
+
+The price is warm: at n = 2048, calls 11+ take 6.1 / 20.3 ms (instrument / frequency) with custom plans and 3.7 / 14.7 ms with the generic plan. A few ms warm against about 400 ms cold.
+
+**10. This time the disk was steady.** Every bitmap-scan case read at 76-94 µs per page, against 90-560 µs and 2-3x drift between scenarios in the first runs. Interleaving also spreads any drift over all scenarios. Page counts match the first runs and the laptop (9,236 / 3,025 at call 1).
+
 ## What this changes
 
 - **The recommendation holds.** `force_custom_plan` fixes the slowdown; replacing `idx_flux_source_id` with `(source_id, frequency, time)` makes reads 1.7-3.5x faster warm and 3-5x faster cold, for about +400 MB at 19 million rows.
 - **Cold reads matter more than the planner slowdown, if the production data does not fit in memory.** A cold lightcurve costs 1.5-3.8 s here without the new index; the planner slowdown costs 0.15 s warm.
-- **New question:** with the new index, should generic plans be turned off too? Warm: generic is faster (3.8 vs ~6 ms). Cold: custom is 2-3x faster (prefetch).
+- **Answered by the follow-up:** with the new index, turn generic plans off too. Cold, custom plans are 2.5x faster from call 11 (finding 9); warm, they cost a few ms.
+- **Recommended order:** first `plan_cache_mode = force_custom_plan` (or psycopg `prepare_threshold = None`), which changes no schema; then build `(source_id, frequency, time)` with `CREATE INDEX CONCURRENTLY` and drop `idx_flux_source_id`. Write cost: laptop numbers only, 0-6% once the index has grown with the data.
 
 ## Next
 
 1. Done: scenario `replace_idx_custom_plan` (`replace_source_id_idx` + `plan_cache_mode = force_custom_plan`). It shares the database of `replace_source_id_idx`, so it costs no load or disk. On the laptop, warm, it costs 0.6 ms (instrument) and 1 ms (frequency) more than the generic plan at n = 2048.
-2. Done: the cold step interleaves the scenarios, and `LCB_COLD_SAMPLES` sets the samples per run. To run on Spin: "Cold-cache follow-up" in `k8s/README.md`.
+2. Done: the cold step interleaves the scenarios, and `LCB_COLD_SAMPLES` sets the samples per run. Run on Spin as `lcb-planner-vl5pq` (findings 9-10).
 3. Ask NERSC what backs `emptyDir` on the Spin nodes, or check with `LCB_HOLD=1` (`df -h /var/lib/postgresql`, `cat /proc/mounts`). It is much slower and more variable than a local SSD, which affects writes most.
 4. Writes on Spin need more days or more repeats before they say anything; the laptop numbers are better for now.

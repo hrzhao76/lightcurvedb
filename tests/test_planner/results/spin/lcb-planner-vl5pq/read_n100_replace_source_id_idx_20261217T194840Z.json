@@ -1,0 +1,745 @@
+{
+  "kind": "read",
+  "scenario": "replace_source_id_idx",
+  "scenario_def": {
+    "name": "replace_source_id_idx",
+    "description": "New index instead of idx_flux_source_id, which is its prefix",
+    "setup_sql": [
+      "CREATE INDEX idx_flux_source_freq_time ON flux_measurements (source_id, frequency, time)",
+      "DROP INDEX idx_flux_source_id"
+    ],
+    "analyze": false,
+    "settings": {},
+    "prepare_threshold": 5,
+    "at_load": false
+  },
+  "n_object": 100,
+  "database": "lcb_n100_e8f7f8a9_ee5a4e7c",
+  "calls": 16,
+  "fast_calls": 10,
+  "meta": {
+    "started_at": "2026-12-17T19:48:40.679953+00:00",
+    "host": "lcb-planner-vl5pq-6gvv4",
+    "machine": "x86_64",
+    "cpus": 16,
+    "python": "3.12.16",
+    "git_sha": "0c3617b",
+    "image": "registry.nersc.gov/dseg/lcdb-planner-bench:0c3617b",
+    "node": "rn-dev04",
+    "data_fingerprint": "e8f7f8a9"
+  },
+  "server": {
+    "version": "PostgreSQL 18.7 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "settings": {
+      "default_statistics_target": "100",
+      "effective_cache_size": "524288",
+      "jit": "on",
+      "max_parallel_workers_per_gather": "2",
+      "plan_cache_mode": "auto",
+      "random_page_cost": "4",
+      "shared_buffers": "16384",
+      "work_mem": "4096"
+    }
+  },
+  "relation_sizes": {
+    "flux_measurements": 127451136,
+    "flux_measurements_pkey": 38240256,
+    "idx_flux_source_freq_time": 16769024,
+    "idx_flux_time": 9043968
+  },
+  "summary": {
+    "get_instrument_lightcurve": {
+      "median_before_ms": 6.566416999703506,
+      "median_after_ms": 4.425434999575373,
+      "generic_plans": 54,
+      "custom_plans": 45
+    },
+    "get_frequency_lightcurve": {
+      "median_before_ms": 21.11506299843313,
+      "median_after_ms": 15.895298001851188,
+      "generic_plans": 54,
+      "custom_plans": 45
+    }
+  },
+  "runs": [
+    {
+      "repeat": 0,
+      "source": "SIM-00000",
+      "source_id": "06b242ee-4a92-74a3-8000-9b844e2f6f61",
+      "get_instrument_lightcurve": {
+        "ms": [
+          37.7338430043892,
+          6.081298000935931,
+          5.988912002067082,
+          5.746473005274311,
+          5.8190290001221,
+          6.023718000506051,
+          5.657048997818492,
+          5.575366005359683,
+          5.650308994518127,
+          6.239287999051157,
+          4.821850998268928,
+          4.459812000277452,
+          4.786366996995639,
+          5.322637000062969,
+          5.083899006422143,
+          7.462163994205184
+        ],
+        "generic_plans": 6,
+        "custom_plans": 5,
+        "plan": {
+          "text": "Aggregate  (cost=598.92..598.93 rows=1 width=370) (actual time=1.787..1.787 rows=1.00 loops=1)\n  Buffers: shared hit=2715\n  ->  Limit  (cost=0.42..598.48 rows=12 width=156) (actual time=0.036..1.479 rows=365.00 loops=1)\n        Buffers: shared hit=2715\n        ->  Index Scan using idx_flux_source_freq_time on flux_measurements  (cost=0.42..6080.62 rows=122 width=156) (actual time=0.035..1.442 rows=365.00 loops=1)\n              Index Cond: ((source_id = $1) AND (frequency = $3))\n              Filter: ((module = $2) AND (assignment = ANY ('{0,2,4}'::bigint[])))\n              Rows Removed by Filter: 2555\n              Index Searches: 1\n              Buffers: shared hit=2715\nPlanning:\n  Buffers: shared hit=4 read=1\nPlanning Time: 0.146 ms\nExecution Time: 1.922 ms",
+          "json": [
+            {
+              "Plan": {
+                "Node Type": "Aggregate",
+                "Strategy": "Plain",
+                "Partial Mode": "Simple",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 598.92,
+                "Total Cost": 598.93,
+                "Plan Rows": 1,
+                "Plan Width": 370,
+                "Actual Startup Time": 1.675,
+                "Actual Total Time": 1.676,
+                "Actual Rows": 1.0,
+                "Actual Loops": 1,
+                "Disabled": false,
+                "Shared Hit Blocks": 2715,
+                "Shared Read Blocks": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0,
+                "Plans": [
+                  {
+                    "Node Type": "Limit",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Startup Cost": 0.42,
+                    "Total Cost": 598.48,
+                    "Plan Rows": 12,
+                    "Plan Width": 156,
+                    "Actual Startup Time": 0.036,
+                    "Actual Total Time": 1.37,
+                    "Actual Rows": 365.0,
+                    "Actual Loops": 1,
+                    "Disabled": false,
+                    "Shared Hit Blocks": 2715,
+                    "Shared Read Blocks": 0,
+                    "Shared Dirtied Blocks": 0,
+                    "Shared Written Blocks": 0,
+                    "Local Hit Blocks": 0,
+                    "Local Read Blocks": 0,
+                    "Local Dirtied Blocks": 0,
+                    "Local Written Blocks": 0,
+                    "Temp Read Blocks": 0,
+                    "Temp Written Blocks": 0,
+                    "Plans": [
+                      {
+                        "Node Type": "Index Scan",
+                        "Parent Relationship": "Outer",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Scan Direction": "Forward",
+                        "Index Name": "idx_flux_source_freq_time",
+                        "Relation Name": "flux_measurements",
+                        "Alias": "flux_measurements",
+                        "Startup Cost": 0.42,
+                        "Total Cost": 6080.62,
+                        "Plan Rows": 122,
+                        "Plan Width": 156,
+                        "Actual Startup Time": 0.035,
+                        "Actual Total Time": 1.336,
+                        "Actual Rows": 365.0,
+                        "Actual Loops": 1,
+                        "Disabled": false,
+                        "Index Cond": "((source_id = $1) AND (frequency = $3))",
+                        "Rows Removed by Index Recheck": 0,
+                        "Filter": "((module = $2) AND (assignment = ANY ('{0,2,4}'::bigint[])))",
+                        "Rows Removed by Filter": 2555,
+                        "Index Searches": 1,
+                        "Shared Hit Blocks": 2715,
+                        "Shared Read Blocks": 0,
+                        "Shared Dirtied Blocks": 0,
+                        "Shared Written Blocks": 0,
+                        "Local Hit Blocks": 0,
+                        "Local Read Blocks": 0,
+                        "Local Dirtied Blocks": 0,
+                        "Local Written Blocks": 0,
+                        "Temp Read Blocks": 0,
+                        "Temp Written Blocks": 0
+                      }
+                    ]
+                  }
+                ]
+              },
+              "Planning": {
+                "Shared Hit Blocks": 0,
+                "Shared Read Blocks": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0
+              },
+              "Planning Time": 0.029,
+              "Triggers": [],
+              "Execution Time": 1.813
+            }
+          ]
+        }
+      },
+      "get_frequency_lightcurve": {
+        "ms": [
+          19.227759003115352,
+          26.147126001887955,
+          21.41527800267795,
+          18.692000005103182,
+          24.870260000170674,
+          26.84080699691549,
+          22.455833001004066,
+          18.538055002863985,
+          23.520335998910014,
+          24.177226005122066,
+          25.919619998603594,
+          24.06092700402951,
+          15.730563005490694,
+          14.886925004248042,
+          15.336333002778701,
+          16.060032998211682
+        ],
+        "generic_plans": 6,
+        "custom_plans": 5,
+        "plan": {
+          "text": "Aggregate  (cost=613.23..613.24 rows=1 width=370) (actual time=4.560..4.561 rows=1.00 loops=1)\n  Buffers: shared hit=2715\n  ->  Limit  (cost=0.42..607.28 rows=158 width=127) (actual time=0.040..2.013 rows=2920.00 loops=1)\n        Buffers: shared hit=2715\n        ->  Index Scan using idx_flux_source_freq_time on flux_measurements  (cost=0.42..6076.66 rows=1582 width=127) (actual time=0.038..1.764 rows=2920.00 loops=1)\n              Index Cond: ((source_id = $1) AND (frequency = $2))\n              Filter: (assignment = ANY ('{0,2,4}'::bigint[]))\n              Index Searches: 1\n              Buffers: shared hit=2715\nPlanning Time: 0.023 ms\nExecution Time: 4.966 ms",
+          "json": [
+            {
+              "Plan": {
+                "Node Type": "Aggregate",
+                "Strategy": "Plain",
+                "Partial Mode": "Simple",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 613.23,
+                "Total Cost": 613.24,
+                "Plan Rows": 1,
+                "Plan Width": 370,
+                "Actual Startup Time": 4.497,
+                "Actual Total Time": 4.498,
+                "Actual Rows": 1.0,
+                "Actual Loops": 1,
+                "Disabled": false,
+                "Shared Hit Blocks": 2715,
+                "Shared Read Blocks": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0,
+                "Plans": [
+                  {
+                    "Node Type": "Limit",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Startup Cost": 0.42,
+                    "Total Cost": 607.28,
+                    "Plan Rows": 158,
+                    "Plan Width": 127,
+                    "Actual Startup Time": 0.04,
+                    "Actual Total Time": 2.029,
+                    "Actual Rows": 2920.0,
+                    "Actual Loops": 1,
+                    "Disabled": false,
+                    "Shared Hit Blocks": 2715,
+                    "Shared Read Blocks": 0,
+                    "Shared Dirtied Blocks": 0,
+                    "Shared Written Blocks": 0,
+                    "Local Hit Blocks": 0,
+                    "Local Read Blocks": 0,
+                    "Local Dirtied Blocks": 0,
+                    "Local Written Blocks": 0,
+                    "Temp Read Blocks": 0,
+                    "Temp Written Blocks": 0,
+                    "Plans": [
+                      {
+                        "Node Type": "Index Scan",
+                        "Parent Relationship": "Outer",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Scan Direction": "Forward",
+                        "Index Name": "idx_flux_source_freq_time",
+                        "Relation Name": "flux_measurements",
+                        "Alias": "flux_measurements",
+                        "Startup Cost": 0.42,
+                        "Total Cost": 6076.66,
+                        "Plan Rows": 1582,
+                        "Plan Width": 127,
+                        "Actual Startup Time": 0.038,
+                        "Actual Total Time": 1.757,
+                        "Actual Rows": 2920.0,
+                        "Actual Loops": 1,
+                        "Disabled": false,
+                        "Index Cond": "((source_id = $1) AND (frequency = $2))",
+                        "Rows Removed by Index Recheck": 0,
+                        "Filter": "(assignment = ANY ('{0,2,4}'::bigint[]))",
+                        "Rows Removed by Filter": 0,
+                        "Index Searches": 1,
+                        "Shared Hit Blocks": 2715,
+                        "Shared Read Blocks": 0,
+                        "Shared Dirtied Blocks": 0,
+                        "Shared Written Blocks": 0,
+                        "Local Hit Blocks": 0,
+                        "Local Read Blocks": 0,
+                        "Local Dirtied Blocks": 0,
+                        "Local Written Blocks": 0,
+                        "Temp Read Blocks": 0,
+                        "Temp Written Blocks": 0
+                      }
+                    ]
+                  }
+                ]
+              },
+              "Planning": {
+                "Shared Hit Blocks": 0,
+                "Shared Read Blocks": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0
+              },
+              "Planning Time": 0.014,
+              "Triggers": [],
+              "Execution Time": 4.892
+            }
+          ]
+        }
+      }
+    },
+    {
+      "repeat": 0,
+      "source": "SIM-00001",
+      "source_id": "06b242ee-4a92-7cf9-8000-3eaf8b9abffc",
+      "get_instrument_lightcurve": {
+        "ms": [
+          20.54887599661015,
+          5.838429002324119,
+          5.751456999860238,
+          5.822320003062487,
+          5.789776005258318,
+          5.976084001304116,
+          5.7351190043846145,
+          5.720230998122133,
+          5.592784997134004,
+          5.583851001574658,
+          4.867510004260112,
+          5.056997004430741,
+          3.983359994890634,
+          3.639145004854072,
+          3.6689560001832433,
+          5.84298499597935
+        ],
+        "generic_plans": 6,
+        "custom_plans": 5,
+        "plan": null
+      },
+      "get_frequency_lightcurve": {
+        "ms": [
+          18.84451800287934,
+          21.619944003759883,
+          18.875669004046358,
+          18.828298001608346,
+          18.69054800044978,
+          18.652765000297222,
+          18.050933998893015,
+          18.18685200123582,
+          18.30078399507329,
+          18.290277999767568,
+          14.806478000537027,
+          14.368511998327449,
+          14.350191006087698,
+          14.246534003177658,
+          14.330783997138496,
+          14.777994001633488
+        ],
+        "generic_plans": 6,
+        "custom_plans": 5,
+        "plan": null
+      }
+    },
+    {
+      "repeat": 0,
+      "source": "SIM-00002",
+      "source_id": "06b242ee-4a93-7121-8000-cc107c1393cd",
+      "get_instrument_lightcurve": {
+        "ms": [
+          19.02756900381064,
+          5.888056999538094,
+          5.786576999526005,
+          5.756036000093445,
+          5.9455689988681115,
+          6.324251000478398,
+          6.128148001153022,
+          5.590264001511969,
+          5.5982479971135035,
+          5.586945997492876,
+          3.976799998781644,
+          3.659729001810774,
+          3.9842039986979216,
+          3.680139001517091,
+          3.7672010003007017,
+          3.894542998750694
+        ],
+        "generic_plans": 6,
+        "custom_plans": 5,
+        "plan": null
+      },
+      "get_frequency_lightcurve": {
+        "ms": [
+          18.892580999818165,
+          18.52081299875863,
+          18.893757995101623,
+          18.41992499976186,
+          20.982684000045992,
+          40.02776499692118,
+          18.791731003148016,
+          36.38793899881421,
+          18.879278002714273,
+          39.48315700108651,
+          33.23161300068023,
+          21.234201994957402,
+          15.855332996579818,
+          14.529373998811934,
+          14.196968004398514,
+          14.146736000839155
+        ],
+        "generic_plans": 6,
+        "custom_plans": 5,
+        "plan": null
+      }
+    },
+    {
+      "repeat": 1,
+      "source": "SIM-00000",
+      "source_id": "06b242ee-4a92-74a3-8000-9b844e2f6f61",
+      "get_instrument_lightcurve": {
+        "ms": [
+          21.682695994968526,
+          6.053174998669419,
+          5.9370279996073805,
+          6.774853995011654,
+          6.922519001818728,
+          7.424215997161809,
+          6.991574999119621,
+          7.0525510018342175,
+          7.0834389989613555,
+          6.937662001291756,
+          5.243473002337851,
+          5.008989995985758,
+          5.195536999963224,
+          4.256185995473061,
+          3.6930179994669743,
+          3.672526996524539
+        ],
+        "generic_plans": 6,
+        "custom_plans": 5,
+        "plan": null
+      },
+      "get_frequency_lightcurve": {
+        "ms": [
+          19.41494399943622,
+          23.565184004837647,
+          24.0619229953154,
+          27.206304999708664,
+          18.6856189975515,
+          19.426450002356432,
+          24.446443996566813,
+          18.687796997255646,
+          19.714137000846677,
+          22.515988996019587,
+          16.49010800610995,
+          22.048081998946145,
+          14.739688995177858,
+          22.22374399570981,
+          25.299186003394425,
+          21.29399099794682
+        ],
+        "generic_plans": 6,
+        "custom_plans": 5,
+        "plan": null
+      }
+    },
+    {
+      "repeat": 1,
+      "source": "SIM-00001",
+      "source_id": "06b242ee-4a92-7cf9-8000-3eaf8b9abffc",
+      "get_instrument_lightcurve": {
+        "ms": [
+          20.619084003556054,
+          6.4308090004487894,
+          7.515201999922283,
+          9.195935002935585,
+          8.776592003414407,
+          9.243524000339676,
+          11.125810000521597,
+          5.736514998716302,
+          5.681348004145548,
+          5.679884998244233,
+          5.0837160015362315,
+          4.84257799689658,
+          4.771479005285073,
+          4.65125899791019,
+          3.971145000832621,
+          3.8393130016629584
+        ],
+        "generic_plans": 6,
+        "custom_plans": 5,
+        "plan": null
+      },
+      "get_frequency_lightcurve": {
+        "ms": [
+          32.65376999479486,
+          35.10323500086088,
+          27.70925399818225,
+          34.64270500262501,
+          23.96733799832873,
+          18.476526995073073,
+          23.357120000582654,
+          18.398484004137572,
+          18.261491000885144,
+          25.762692996067926,
+          17.125127000326756,
+          16.306381003232673,
+          18.347322999034077,
+          14.283889999205712,
+          14.491057001578156,
+          14.27141300518997
+        ],
+        "generic_plans": 6,
+        "custom_plans": 5,
+        "plan": null
+      }
+    },
+    {
+      "repeat": 1,
+      "source": "SIM-00002",
+      "source_id": "06b242ee-4a93-7121-8000-cc107c1393cd",
+      "get_instrument_lightcurve": {
+        "ms": [
+          19.55424300103914,
+          5.966292002995033,
+          9.462637004617136,
+          9.195940001518466,
+          8.922934001020622,
+          6.960890001209918,
+          5.597230003331788,
+          6.171943998197094,
+          5.95204400451621,
+          5.665552998834755,
+          4.010069998912513,
+          3.6269090051064268,
+          3.631571998994332,
+          3.6573990000761114,
+          3.6754679967998527,
+          3.647199002443813
+        ],
+        "generic_plans": 6,
+        "custom_plans": 5,
+        "plan": null
+      },
+      "get_frequency_lightcurve": {
+        "ms": [
+          24.456768005620688,
+          19.590078998589888,
+          18.413530000543687,
+          18.55803500075126,
+          18.97265600564424,
+          24.41000899852952,
+          19.56324200000381,
+          30.59190600470174,
+          23.480174997530412,
+          19.761973999266047,
+          28.133838997746352,
+          19.40827000362333,
+          14.65358400309924,
+          14.366440002049785,
+          14.173350005876273,
+          17.950579996977467
+        ],
+        "generic_plans": 6,
+        "custom_plans": 5,
+        "plan": null
+      }
+    },
+    {
+      "repeat": 2,
+      "source": "SIM-00000",
+      "source_id": "06b242ee-4a92-74a3-8000-9b844e2f6f61",
+      "get_instrument_lightcurve": {
+        "ms": [
+          21.518975001526996,
+          7.178515996201895,
+          6.363492000673432,
+          5.887051003810484,
+          5.8989990066038445,
+          6.071377996704541,
+          5.6821339967427775,
+          5.676531996869016,
+          5.621104006422684,
+          5.593943998974282,
+          4.18725600320613,
+          3.673095998237841,
+          3.6776350025320426,
+          3.8275760016404092,
+          3.646135999588296,
+          3.6882109998259693
+        ],
+        "generic_plans": 6,
+        "custom_plans": 5,
+        "plan": null
+      },
+      "get_frequency_lightcurve": {
+        "ms": [
+          18.606037003337406,
+          18.584735997137614,
+          18.410577002214268,
+          23.9325069996994,
+          18.727280999883078,
+          18.520770005125087,
+          21.787965000839904,
+          24.232273004599847,
+          18.51077000173973,
+          18.408611002087127,
+          15.42674299707869,
+          14.636847001384012,
+          14.224979000573512,
+          14.520591998007149,
+          14.308195997728035,
+          14.22322800499387
+        ],
+        "generic_plans": 6,
+        "custom_plans": 5,
+        "plan": null
+      }
+    },
+    {
+      "repeat": 2,
+      "source": "SIM-00001",
+      "source_id": "06b242ee-4a92-7cf9-8000-3eaf8b9abffc",
+      "get_instrument_lightcurve": {
+        "ms": [
+          21.62015099747805,
+          7.207647999166511,
+          7.308913001907058,
+          6.273903003602754,
+          6.177582996315323,
+          6.543615003465675,
+          6.915313999343198,
+          6.929658004082739,
+          5.913943001360167,
+          6.408604996977374,
+          4.556243002298288,
+          4.532296996330842,
+          4.860609995375853,
+          4.857879001065157,
+          7.356515001447406,
+          5.8258099961676635
+        ],
+        "generic_plans": 6,
+        "custom_plans": 5,
+        "plan": null
+      },
+      "get_frequency_lightcurve": {
+        "ms": [
+          21.92653599922778,
+          26.13166000082856,
+          22.516682001878507,
+          24.686864999239333,
+          21.89538299717242,
+          22.213045005628373,
+          27.536763998796232,
+          26.667387995985337,
+          24.247435001598205,
+          27.142111997818574,
+          15.319706006266642,
+          14.498148004349787,
+          44.542269002704415,
+          16.013087995816022,
+          18.80124099989189,
+          25.00265700655291
+        ],
+        "generic_plans": 6,
+        "custom_plans": 5,
+        "plan": null
+      }
+    },
+    {
+      "repeat": 2,
+      "source": "SIM-00002",
+      "source_id": "06b242ee-4a93-7121-8000-cc107c1393cd",
+      "get_instrument_lightcurve": {
+        "ms": [
+          21.5563750025467,
+          5.885755999770481,
+          5.879700998775661,
+          5.825200998515356,
+          6.719917000737041,
+          7.08226300048409,
+          6.805949000408873,
+          6.947654997929931,
+          6.886951996420976,
+          7.144554998376407,
+          4.29463799810037,
+          3.6758920032298192,
+          3.6805449999519624,
+          3.6491619976004586,
+          3.6517560001811944,
+          3.655772998172324
+        ],
+        "generic_plans": 6,
+        "custom_plans": 5,
+        "plan": null
+      },
+      "get_frequency_lightcurve": {
+        "ms": [
+          28.408130994648673,
+          26.197793005849235,
+          24.632375003420748,
+          23.151055997004732,
+          18.65527000336442,
+          18.691314005991444,
+          22.16297700215364,
+          19.91959200677229,
+          24.782332002359908,
+          31.67706399835879,
+          27.113193995319307,
+          24.96150299703004,
+          23.65936899877852,
+          22.300891003396828,
+          24.87142800237052,
+          20.873622997896746
+        ],
+        "generic_plans": 6,
+        "custom_plans": 5,
+        "plan": null
+      }
+    }
+  ]
+}
