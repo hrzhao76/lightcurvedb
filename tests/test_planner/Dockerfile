@@ -32,8 +32,11 @@ COPY tests/test_planner/*.py tests/test_planner/scenarios.toml tests/test_planne
 
 # Non-root by default (uid 10001) for local runs. On Spin the Job runs it as
 # your own uid (runAsUser), which needs nothing from the image.
+# COPY keeps the checkout's modes: a clone made under umask 077 (common on
+# NERSC) gives 0600 files that any uid but root cannot read, so open them up
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin bench \
-    && mkdir -p /results && chown 10001:10001 /results && chmod +x entrypoint.sh
+    && mkdir -p /results && chown 10001:10001 /results \
+    && chmod -R a+rX /app && chmod a+rx entrypoint.sh
 USER 10001
 
 ARG GIT_SHA=""
