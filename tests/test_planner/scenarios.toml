@@ -15,7 +15,7 @@
 #                      data (own full load; indexes grow as in production)
 
 [run]
-n_object = [100]        # data sizes; 2048 takes ~12 min to load and ~9 GB
+n_object = [100]        # data sizes; 2048: ~12 min to load, ~3.5 GB per database
 calls = 16              # calls per function per connection
 fast_calls = 10         # 5 unprepared + 5 prepared custom plans, before the switch
 repeats = 3             # fresh connections per function, to see the noise

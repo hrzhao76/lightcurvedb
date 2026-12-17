@@ -191,7 +191,7 @@ Useful options:
 
 ```sh
 python repro_slow_lightcurve.py test --scenario baseline idx_source_freq_time
-python repro_slow_lightcurve.py load --n-object 2048        # ~12 min, ~9 GB
+python repro_slow_lightcurve.py load --n-object 2048        # ~12 min, ~3.5 GB per database
 python repro_slow_lightcurve.py test --out-dir results/     # also write JSON
 python bench_write_index.py --scenario baseline idx_source_freq_time --days 10
 ```

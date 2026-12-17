@@ -1,6 +1,8 @@
 # Results of every run, one folder per Job. Create once:
 #   kubectl apply -f pvc.yaml
 # No storageClassName: the cluster's default is used.
+# Only results live here (JSON and logs, under 1 MB per run). The databases
+# are on the pod's pgdata emptyDir (job.yaml), new for every run.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
