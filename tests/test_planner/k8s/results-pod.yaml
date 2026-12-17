@@ -15,14 +15,14 @@ spec:
   restartPolicy: Never
   securityContext:
     runAsNonRoot: true
-    runAsUser: __UID__
-    runAsGroup: __GID__
     fsGroup: __GID__
   containers:
     - name: reader
       image: __IMAGE__
       args: ["sleep", "86400"]   # the entrypoint runs any non-step command as is
-      securityContext:
+      securityContext:            # per container, as in job.yaml
+        runAsUser: __UID__
+        runAsGroup: __GID__
         allowPrivilegeEscalation: false
         capabilities:
           drop: ["ALL"]

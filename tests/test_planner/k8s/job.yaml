@@ -26,12 +26,12 @@ spec:
     spec:
       restartPolicy: Never
       securityContext:
-        # Both containers run as you (filled in by submit.sh from RUN_UID and
-        # RUN_GID): Spin only accepts your own uid and groups. Sharing one uid
-        # also lets the bench read the data files for the cold step.
+        # Both containers run as you (runAsUser/runAsGroup on each container,
+        # filled in by submit.sh from RUN_UID and RUN_GID): Spin only accepts
+        # your own uid and groups. Not set here at pod level: Spin's runtime
+        # then fails with "runAsGroup is specified without a runAsUser".
+        # Sharing one uid also lets the bench read the data files (cold step).
         runAsNonRoot: true
-        runAsUser: __UID__
-        runAsGroup: __GID__
         fsGroup: __GID__                # makes the volumes writable
       volumes:
         - name: pgdata               # node-local, fresh every run: no stale data
@@ -65,6 +65,8 @@ spec:
             - name: DONE_FILE
               value: /shared/done
           securityContext:
+            runAsUser: __UID__
+            runAsGroup: __GID__
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
@@ -110,6 +112,8 @@ spec:
                 fieldRef:
                   fieldPath: spec.nodeName
           securityContext:
+            runAsUser: __UID__
+            runAsGroup: __GID__
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
