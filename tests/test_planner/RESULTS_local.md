@@ -131,7 +131,21 @@ The times are not meaningful here. macOS caches the VM's disk in its own memory,
 
 Fewer than one page per row is only possible if the table is stored in source order (e.g. `CLUSTER` on the new index), which no scenario tests yet.
 
-## Recommendation
+## Follow-up: new index with generic plans off (`replace_idx_custom_plan`)
+
+The first Spin run showed that on a cold cache the generic plan of the new index, a plain Index Scan, reads its pages one at a time, while the custom plan, a Bitmap Heap Scan, lets PostgreSQL 18 prefetch them (`RESULTS_spin.md`, finding 5). `replace_idx_custom_plan` is `replace_source_id_idx` with `plan_cache_mode = force_custom_plan`. Run on 2026-12-17 with `baseline`, `force_custom_plan` and `replace_source_id_idx`, warm and cold (15 samples, scenarios interleaved; `results/local/cold2/`).
+
+| n = 2048 | warm instrument 11+ | warm frequency 11+ | cold call 11 instrument | cold call 11 frequency | pages (cold call 11) |
+|---|---:|---:|---:|---:|---:|
+| `baseline` | 5.0 ms | 10.1 ms | 28.7 ms | 35.2 ms | 9,112 |
+| `force_custom_plan` | 5.0 | 9.7 | 32.0 | 34.7 | 9,112 |
+| `replace_source_id_idx` (generic Index Scan) | **1.6** | **5.3** | 23.0 | 27.5 | 2,920 |
+| `replace_idx_custom_plan` (Bitmap Heap Scan) | 2.4 | 6.3 | **14.4** | **19.8** | 2,899 |
+
+**10. With the new index, keeping custom plans costs about 1 ms warm and saves read time cold.** Warm, the bitmap scan plus sort is 0.8-1.0 ms slower than the generic plan's Index Scan. Cold, it reads the same pages in under half the read time (8.4 vs 19.5 ms for instrument), even here where "cold" pages come from the Mac's memory at 2-4 µs each. On Spin, at 0.1-0.4 ms per page, the gap should be several hundred ms (first Spin run: 0.32-0.62 s for the bitmap scan of call 1 against 0.87-1.01 s for the generic Index Scan of call 11). To be confirmed by the Spin follow-up.
+
+The first attempt of this run had a bug: the cold step's rotation gave every function and case the same scenario order in every sample, so `baseline` always read each new source first, from the SSD, and `force_custom_plan` then found the same pages in the Mac's cache. Fixed (the order now shifts by one each sample) and rerun; the numbers above are from the rerun.
+
 ## Recommendation
 
 1. **Fix the slowdown now with no schema change.** Turn off generic plans for the lightcurve queries, with one of:
